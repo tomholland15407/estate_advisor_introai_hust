@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+
+# Raw input for scripts/build_dataset.py (≈90 MB, kept out of git)
+data/raw/hanoi_properties_final.csv
