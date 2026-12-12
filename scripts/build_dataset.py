@@ -21,9 +21,7 @@ TYPE_NAMES = {
     "villa_townhouse": "Biệt thự/Liền kề",
     "shophouse": "Shophouse",
 }
-# Listings the first cleaning step already marked as suspicious (area or price per m² looks like a typo)
 BAD_FLAGS = {"area_review", "unit_price_review"}
-# Land sales filed as houses (e.g. "Bán đất tặng nhà ...") — unusually cheap per m²
 LAND_TITLE = re.compile(r"\s*(cần\s+)?bán\s+(gấp\s+)?(lô\s+)?đất", re.IGNORECASE)
 
 
@@ -36,12 +34,12 @@ def clean(row):
     if BAD_FLAGS & set(row["quality_flags"].split("|")) or not row["district_name"].strip():
         return None
     if LAND_TITLE.match(row["name"].lstrip("'")):
-        return None                                    # land, not a home
-    price = float(row["price_vnd"]) / 1e9              # billion VND
+        return None
+    price = float(row["price_vnd"]) / 1e9
     area = float(row["area_m2"])
-    price_per_m2 = price * 1000 / area                 # million VND / m²
+    price_per_m2 = price * 1000 / area
     if not (15 <= price_per_m2 <= 1000 and 15 <= area <= 1000):
-        return None                                    # almost always a typo
+        return None
     return {
         "property_type": TYPE_NAMES[row["property_group"]],
         "district": row["district_name"].strip(),
@@ -62,7 +60,6 @@ def main():
     with open(raw_path, encoding="utf-8-sig", newline="") as f:
         raw = list(csv.DictReader(f))
     rows = [c for c in map(clean, raw) if c]
-    # Same type, place, price, area and bedrooms = the same home posted again.
     key = lambda r: (r["property_type"], r["district"], r["street"], r["price_billion_vnd"],
                      r["area_m2"], r["bedrooms"])
     unique = list({key(r): r for r in rows}.values())

@@ -16,14 +16,14 @@ search each variable keeps only the MAX_CANDIDATES best homes by cost (keep_best
 
 from anhkiet_constraints import satisfies_binary
 
-MAX_CANDIDATES = 150     # number of best homes kept for each variable
+MAX_CANDIDATES = 150
 
 
 def keep_best_candidates(csp, n=MAX_CANDIDATES):
     """Each variable keeps only the n homes with the lowest cost (Module 1: csp.cost)."""
     for var in csp.variables:
         best = sorted(csp.domains[var], key=csp.cost)[:n]
-        csp.domains[var] = sorted(best)            # keep the domain ordered by id, as before
+        csp.domains[var] = sorted(best)
 
 
 def select_unassigned_variable(csp, assignment, use_mrv=True):
@@ -31,13 +31,11 @@ def select_unassigned_variable(csp, assignment, use_mrv=True):
     unassigned = [v for v in csp.variables if v not in assignment]
 
     if not use_mrv:
-        return unassigned[0]               # no heuristic: fixed order
+        return unassigned[0]
 
     def degree(var):
-        # Degree = number of UNASSIGNED variables linked to var in the constraint graph
         return sum(1 for n in csp.neighbors[var] if n not in assignment)
 
-    # MRV: smallest domain first. Ties -> LARGEST degree (hence the minus sign).
     return min(unassigned, key=lambda v: (len(csp.domains[v]), -degree(v)))
 
 
@@ -51,7 +49,6 @@ def order_domain_values(csp, var, assignment, use_lcv=True):
     budget = csp.total_budget if csp.total_budget is not None else float("inf")
 
     def ruled_out(house_id):
-        # Count how many values of the other variables would be ruled out by choosing house_id
         remaining = budget - assigned_cost - csp.houses[house_id]["price"]
         count = 0
         for other in others:
@@ -61,7 +58,6 @@ def order_domain_values(csp, var, assignment, use_lcv=True):
                     count += 1
         return count
 
-    # Fewest ruled out first; ties -> cheaper home first
     return sorted(csp.domains[var], key=lambda h: (ruled_out(h), csp.houses[h]["price"]))
 
 

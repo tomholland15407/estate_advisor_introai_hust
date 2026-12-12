@@ -24,13 +24,13 @@ def forward_check(csp, assignment, var):
     """
     removed = []
     for other in csp.variables:
-        if other in assignment:                       # only UNASSIGNED variables
+        if other in assignment:
             continue
-        for house_id in list(csp.domains[other]):     # list(...) = iterate over a copy
+        for house_id in list(csp.domains[other]):
             if not is_consistent(csp, assignment, other, house_id):
-                csp.domains[other].remove(house_id)   # prune
-                removed.append((other, house_id))     # record it for restore
-        if not csp.domains[other]:                    # empty domain -> fail early
+                csp.domains[other].remove(house_id)
+                removed.append((other, house_id))
+        if not csp.domains[other]:
             return removed, False
     return removed, True
 
@@ -42,7 +42,7 @@ def restore(csp, removed):
         csp.domains[var].append(house_id)
         touched.add(var)
     for var in touched:
-        csp.domains[var].sort()      # back to the original order (by id)
+        csp.domains[var].sort()
 
 
 def place(csp, house_id, level):
@@ -51,20 +51,20 @@ def place(csp, house_id, level):
     if level == "district":
         return house["district"]
     if not house["street"]:
-        return None                       # no street in the listing -> never "same street" as anyone
+        return None
     return (house["district"], house["street"])
 
 
 def arc_consistency(csp):
     """Remove homes that have no partner on the same street/in the same district in the other person's domain."""
-    arcs = []                             # each arc (x, y, level): x must live close to y
+    arcs = []
     for a, b in csp.same_street_pairs:
         arcs += [(a, b, "street"), (b, a, "street")]
     for a, b in csp.same_district_pairs:
         arcs += [(a, b, "district"), (b, a, "district")]
 
     changed = True
-    while changed:                        # repeat until stable (as in AC-3)
+    while changed:
         changed = False
         for x, y, level in arcs:
             places_of_y = {place(csp, h, level) for h in csp.domains[y]} - {None}

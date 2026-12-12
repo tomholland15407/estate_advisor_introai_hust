@@ -23,7 +23,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "csp_advisor"))   # the modules use flat imports (from viethung_problem ...)
+sys.path.insert(0, str(ROOT / "csp_advisor"))
 
 from viethung_problem import CSP, DATA_FILE, load_houses
 from anhkiet_constraints import apply_node_consistency
@@ -33,7 +33,7 @@ from minhhien_solver import MAX_NODES, backtrack, suggest
 
 STATIC = Path(__file__).resolve().parent / "static"
 PORT = 8000
-NODE_LIMIT = 1_000_000          # stop one search that runs too long on a hard request (about 1 second)
+NODE_LIMIT = 1_000_000
 PRIORITIES = ("tiết kiệm", "rộng", "đáng tiền")
 MAX_PEOPLE = 5
 
@@ -71,9 +71,6 @@ class LimitedStats(dict):
         super().__setitem__(key, value)
 
 
-# ---------------------------------------------------------------------------
-# Checking the data sent by the browser
-# ---------------------------------------------------------------------------
 def optional_number(value, kind=float):
     return None if value is None else kind(value)
 
@@ -116,21 +113,17 @@ def parse_request(body):
             optional_number(body.get("total_budget")), priority, exclude)
 
 
-# ---------------------------------------------------------------------------
-# Build the problem and shrink the domains — as prepare_domains() in Module 5,
-# but record the domain sizes after EACH step so the page can explain them.
-# ---------------------------------------------------------------------------
 def build(request):
     requirements, street_pairs, district_pairs, budget, priority, exclude = request
     csp = CSP(HOUSES, requirements, street_pairs, district_pairs, budget, priority)
     sizes = lambda: {v: len(csp.domains[v]) for v in csp.variables}
-    apply_node_consistency(csp)                                   # Module 2
-    for var in csp.variables:                                     # "more suggestions": drop homes already suggested
+    apply_node_consistency(csp)
+    for var in csp.variables:
         csp.domains[var] = [h for h in csp.domains[var] if h not in exclude]
     steps = {"unary": sizes()}
-    arc_consistency(csp)                                          # Module 4
+    arc_consistency(csp)
     steps["arc"] = sizes()
-    keep_best_candidates(csp)                                     # Module 3
+    keep_best_candidates(csp)
     arc_consistency(csp)
     steps["final"] = sizes()
     return csp, steps
@@ -147,7 +140,7 @@ def solve(body):
     stats = LimitedStats(nodes=0, backtracks=0, pruned=0)
     start = time.perf_counter()
     try:
-        found, status = suggest(csp, 3, stats), "done"           # Module 5: branch and bound
+        found, status = suggest(csp, 3, stats), "done"
     except NodeLimitReached:
         found, status = [], "limit"
     ms = (time.perf_counter() - start) * 1000
@@ -160,7 +153,7 @@ def solve(body):
 
     requirements, street_pairs, district_pairs, budget, priority, _ = request
     if status == "done" and not suggestions and stats.get("stopped_early"):
-        status = "limit"                    # stopped early without a solution: no conclusion
+        status = "limit"
     return {
         "status": "limit" if status == "limit" else ("solved" if suggestions else "infeasible"),
         "suggestions": suggestions,
@@ -187,7 +180,7 @@ def compare(body):
         stats = LimitedStats(nodes=0, backtracks=0, pruned=0)
         start = time.perf_counter()
         try:
-            result, status = backtrack({}, csp, options, stats), "done"   # Module 5
+            result, status = backtrack({}, csp, options, stats), "done"
         except NodeLimitReached:
             result, status = None, "limit"
         runs.append({"name": name, "status": status, "found": result is not None,
@@ -205,9 +198,6 @@ def meta():
     }
 
 
-# ---------------------------------------------------------------------------
-# HTTP server
-# ---------------------------------------------------------------------------
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC), **kwargs)

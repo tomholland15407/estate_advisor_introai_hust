@@ -24,15 +24,12 @@ from tuanhung_inference import forward_check, restore, arc_consistency
 
 def prepare_domains(csp):
     """Shrink the domains BEFORE the search."""
-    apply_node_consistency(csp)        # Module 2: drop homes that break a person's own requirements
-    arc_consistency(csp)               # Module 4: drop homes with no partner on the same street/district
-    keep_best_candidates(csp)          # Module 3: each person keeps the best homes
-    arc_consistency(csp)               # again, because the previous step may remove partners
+    apply_node_consistency(csp)
+    arc_consistency(csp)
+    keep_best_candidates(csp)
+    arc_consistency(csp)
 
 
-# ---------------------------------------------------------------------------
-# 1. BACKTRACKING: stop at the first valid solution
-# ---------------------------------------------------------------------------
 def backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True):
     """Wrapper: set up the counters, then call the recursive function."""
     stats = {"nodes": 0, "backtracks": 0, "pruned": 0}
@@ -42,46 +39,35 @@ def backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True):
 
 
 def backtrack(assignment, csp, options, stats):
-    # 1. STOP CONDITION: every variable is assigned -> a solution
     if len(assignment) == len(csp.variables):
         return dict(assignment)
 
-    # 2. Choose the next variable (Module 3)
     var = select_unassigned_variable(csp, assignment, options["mrv"])
 
-    # 3. Try the values one by one, in order (Module 3)
     for value in order_domain_values(csp, var, assignment, options["lcv"]):
-        stats["nodes"] += 1                               # each value tried = 1 node
+        stats["nodes"] += 1
 
-        # 4. Check the constraints (Module 2)
         if not is_consistent(csp, assignment, var, value):
             continue
 
-        assignment[var] = value                          # tentative assignment
+        assignment[var] = value
         removed, ok = [], True
-        if options["fc"]:                                # 5. Inference (Module 4)
+        if options["fc"]:
             removed, ok = forward_check(csp, assignment, var)
             stats["pruned"] += len(removed)
 
-        if ok:                                           # 6. Recurse to the next variable
+        if ok:
             result = backtrack(assignment, csp, options, stats)
             if result is not None:
                 return result
 
-        restore(csp, removed)                            # 7. Undo on failure
+        restore(csp, removed)
         del assignment[var]
 
-    stats["backtracks"] += 1                             # no value left -> backtrack
+    stats["backtracks"] += 1
     return None
 
 
-# ---------------------------------------------------------------------------
-# 2. BRANCH AND BOUND: find the solution with the lowest total cost
-#    Like backtracking (with FC + MRV), but it does NOT stop at the first solution:
-#    it remembers the best solution and cuts every branch that cannot be better.
-#    The data is large, so each search tries at most MAX_NODES nodes; when they run out it
-#    returns the best solution FOUND SO FAR ("anytime") and sets stats["stopped_early"].
-# ---------------------------------------------------------------------------
 MAX_NODES = 5000
 
 def lower_bound(csp, assignment, skip=None):
@@ -95,33 +81,32 @@ def branch_and_bound(csp, stats, max_nodes=MAX_NODES):
     stop_at = stats["nodes"] + max_nodes
 
     def search(assignment, cost_so_far):
-        if len(assignment) == len(csp.variables):        # complete -> a better solution
+        if len(assignment) == len(csp.variables):
             best["cost"], best["solution"] = cost_so_far, dict(assignment)
             return
 
         var = select_unassigned_variable(csp, assignment, True)
         rest = lower_bound(csp, assignment, skip=var)
 
-        for value in order_by_cost(csp, var):            # Module 3: lowest-cost homes first
-            if stats["nodes"] >= stop_at:                # out of tries -> stop, keep the best solution
+        for value in order_by_cost(csp, var):
+            if stats["nodes"] >= stop_at:
                 stats["stopped_early"] = True
                 return
             new_cost = cost_so_far + csp.cost(value)
             if new_cost + rest >= best["cost"]:
-                break                                    # later homes cost even more -> cut the branch
+                break
             stats["nodes"] += 1
             if not is_consistent(csp, assignment, var, value):
                 continue
             assignment[var] = value
             removed, ok = forward_check(csp, assignment, var)
             stats["pruned"] += len(removed)
-            # FC shrank the domains, so recompute the bound: still not better -> drop the branch
             if ok and new_cost + lower_bound(csp, assignment) < best["cost"]:
                 search(assignment, new_cost)
             restore(csp, removed)
             del assignment[var]
 
-    if all(csp.domains[v] for v in csp.variables):       # an empty domain means no solution
+    if all(csp.domains[v] for v in csp.variables):
         search({}, 0)
     return best["solution"]
 
@@ -141,13 +126,9 @@ def suggest(csp, how_many=3, stats=None):
         used = set(solution.values())
         for var in csp.variables:
             csp.domains[var] = [h for h in csp.domains[var] if h not in used]
-    # if a search stopped early, the order may be off -> sort by total cost
     return sorted(suggestions, key=lambda sol: sum(csp.cost(h) for h in sol.values()))
 
 
-# ---------------------------------------------------------------------------
-# MAIN PROGRAM
-# ---------------------------------------------------------------------------
 def print_solution(csp, solution):
     total = 0
     for var in csp.variables:
@@ -161,7 +142,6 @@ def print_solution(csp, solution):
 
 
 def main():
-    # Read the budget from the command line if given, e.g. python3 minhhien_solver.py 12
     budget = float(sys.argv[1]) if len(sys.argv) > 1 else TOTAL_BUDGET
 
     csp = build_csp(budget)
@@ -172,7 +152,6 @@ def main():
     for var in csp.variables:
         print(f"  {var:<9}: {len(csp.domains[var])} homes")
 
-    # Compare 4 settings, from plain backtracking to all heuristics (stop at the FIRST solution)
     configs = [
         ("Plain backtracking",       dict(use_mrv=False, use_lcv=False, use_fc=False)),
         ("+ Forward Checking",       dict(use_mrv=False, use_lcv=False, use_fc=True)),
@@ -181,7 +160,7 @@ def main():
     ]
     print(f"\n{'Setting':<26}{'Nodes':>8}{'Backtr.':>10}{'Pruned':>9}{'Time':>11}")
     for name, opts in configs:
-        csp = build_csp(budget)           # a fresh CSP for each run (clean domains)
+        csp = build_csp(budget)
         prepare_domains(csp)
         start = time.perf_counter()
         solution, stats = backtracking_search(csp, **opts)
@@ -189,7 +168,6 @@ def main():
         print(f"{name:<26}{stats['nodes']:>8}{stats['backtracks']:>10}"
               f"{stats['pruned']:>9}{ms:>9.1f}ms")
 
-    # Suggestions for the customer: the 3 best, different solutions (branch and bound)
     csp = build_csp(budget)
     prepare_domains(csp)
     stats = {"nodes": 0, "backtracks": 0, "pruned": 0}

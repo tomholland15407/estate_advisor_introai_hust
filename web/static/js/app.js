@@ -1,30 +1,14 @@
-/*
- * Rule-based question-and-answer chatbot for the group's home advisor.
- *
- * Each turn, the assistant asks one question and offers ready-made answers. The customer can click
- * an answer, type their own number, or click "Doesn't matter" to skip. The page only collects the
- * requirements and sends them to web/server.py — all searching and ranking of homes is done by
- * the group's Python code (Modules 1–5).
- *
- * Shortlist: every suggested home has a "Consider" checkbox. Ticked homes are kept in the
- * shortlist (sidebar, saved in the browser) so the customer can compare them later.
- */
 'use strict';
 
-// ===========================================================================
-// FIXED DATA
-// ===========================================================================
 const ROLE_NAMES = ['Myself', 'Spouse', 'Parents', 'Grandparents', 'Son', 'Daughter', 'Sibling'];
 const ROLE_ICON = {
   'Myself': 'fa-user', 'Spouse': 'fa-heart', 'Parents': 'fa-user-group', 'Grandparents': 'fa-person-cane',
   'Son': 'fa-person', 'Daughter': 'fa-person-dress', 'Sibling': 'fa-people-group',
 };
-// Home types in the data are in Vietnamese; show them in English
 const TYPE_SHORT = {
   'Căn hộ chung cư': 'Apartment', 'Nhà tập thể': 'Old apartment block', 'Nhà riêng': 'House',
   'Biệt thự/Liền kề': 'Villa / Townhouse', 'Shophouse': 'Shophouse',
 };
-// Keys are the values the solver expects (Module 1); only the labels are shown
 const PRIORITY = {
   'tiết kiệm': { label: 'Cheapest', note: 'lowest total price', icon: 'fa-piggy-bank' },
   'rộng': { label: 'Largest', note: 'largest total area', icon: 'fa-maximize' },
@@ -33,7 +17,6 @@ const PRIORITY = {
 const SKIP = "Doesn't matter";
 const SHORTLIST_KEY = 'hanoi-home-shortlist';
 
-// Questions for each home. Every question can be skipped (null = "doesn't matter").
 const FIELDS = [
   { key: 'districts', kind: 'multi', ask: p => `Which <strong>district(s)</strong> should the home for <strong>${p}</strong> be in?` },
   { key: 'types', kind: 'multi', ask: p => `What <strong>type of home</strong> does <strong>${p}</strong> want?` },
@@ -50,13 +33,10 @@ let sessions = [];
 let activeId = null;
 let historyQuery = '';
 let busy = false;
-let typing = false;          // assistant is "typing": block switching sessions so the question doesn't land in another one
-const homeCache = {};        // id -> home shown in a suggestion (used to add it to the shortlist)
+let typing = false;
+const homeCache = {};
 let shortlist = loadShortlist();
 
-// ===========================================================================
-// HELPERS
-// ===========================================================================
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -77,14 +57,11 @@ function emptyReq() {
   return { districts: null, types: null, max_price: null, min_area: null, min_bedrooms: null };
 }
 function plural(n, word) { return `${n} ${word}${Number(n) === 1 ? '' : 's'}`; }
-function pricePerM2(h) { return h.price * 1000 / h.area; }   // billion VND / m² -> million VND / m²
+function pricePerM2(h) { return h.price * 1000 / h.area; }
 
 function session() { return sessions.find(s => s.id === activeId) || null; }
 function state() { return session().state; }
 
-// ===========================================================================
-// DRAWING MESSAGES
-// ===========================================================================
 const chatBox = () => document.getElementById('chat-box');
 
 function scrollChatToBottom() {
@@ -92,9 +69,6 @@ function scrollChatToBottom() {
   box.scrollTop = box.scrollHeight;
 }
 
-// The reply tray below can grow AFTER a new message appears, making the chat area shorter and
-// hiding the last message. So whenever the chat area changes height, scroll to the bottom again
-// if it was at the bottom before.
 function keepLatestVisible() {
   const box = chatBox();
   let lastHeight = box.clientHeight;
@@ -127,7 +101,6 @@ function pushMessage(role, content) {
   box.insertAdjacentHTML('beforeend', html);
   session().messages.push(html);
   syncSaveMarks();
-  // Long messages (suggestion lists): scroll to the TOP of the message so it reads top-down
   const el = box.lastElementChild;
   if (role === 'bot' && el.offsetHeight > box.clientHeight * 0.8) {
     box.scrollTop = el.offsetTop - 12;
@@ -157,15 +130,6 @@ async function say(html, delay = 350) {
 
 function userSays(text) { pushMessage('user', text); }
 
-// ===========================================================================
-// REPLY TRAY: ready-made answers + a box to type your own number/name
-//
-// spec = { hint, mode: 'single' | 'multi', handler,
-//          options: [{label, value, say?, icon?, handler?, primary?, selected?, skip?}],
-//          confirm?, confirmEmpty?, minSelect?, showFirst?,
-//          input?: {kind: 'number' | 'text', placeholder, unit?, min?, max?, integer?} }
-// spec holds only data (no functions) so it can be stored with the session.
-// ===========================================================================
 function setReplies(spec) {
   session().replies = spec;
   renderReplies();
@@ -253,7 +217,6 @@ function answer(spec, indexes) {
   }
 }
 
-// Typed answer: a number (accepts "3.7" or "3,7") or a name
 function submitTyped(event) {
   event.preventDefault();
   const spec = session()?.replies;
@@ -278,9 +241,6 @@ function submitTyped(event) {
   HANDLERS[spec.handler](value);
 }
 
-// ===========================================================================
-// CONVERSATION SCRIPT
-// ===========================================================================
 function newState() {
   return { count: 0, people: [], idx: 0, field: 0, pairs: [], levels: [], pairIdx: 0,
            budget: null, priority: 'tiết kiệm', exclude: [], last: null, afterResult: false };
@@ -382,7 +342,6 @@ async function askPairs() {
                confirmEmpty: 'No need to be close', hint: 'Choose the pairs who should live close together' });
 }
 
-// Each pair has its own level: levels[i] = 'street' (same street) or 'district' (same district) for pairs[i]
 const levelOf = (s, i) => s.levels[i] || 'district';
 const levelWord = level => (level === 'street' ? 'same street' : 'same district');
 
@@ -462,9 +421,6 @@ async function showSummary() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// CALLING THE SOLVER (web/server.py -> Modules 1–5)
-// ---------------------------------------------------------------------------
 function requestBody(s) {
   const pairsAt = level => s.pairs.filter((p, i) => levelOf(s, i) === level).map(p => [...p]);
   return {
@@ -611,9 +567,6 @@ function restoreFollowUps() {
   if (state().last?.status === 'solved') followUps(); else noSolutionFollowUps();
 }
 
-// ---------------------------------------------------------------------------
-// EXPLANATION
-// ---------------------------------------------------------------------------
 function check(ok, text) {
   return `<li class="${ok ? 'ok' : 'bad'}"><i class="fa-solid ${ok ? 'fa-check' : 'fa-xmark'}"></i><span>${text}</span></li>`;
 }
@@ -653,9 +606,6 @@ async function explainWhy() {
   followUps();
 }
 
-// ===========================================================================
-// SHORTLIST ("Consider" checkbox on each suggested home)
-// ===========================================================================
 function loadShortlist() {
   try { return JSON.parse(localStorage.getItem(SHORTLIST_KEY)) || []; } catch (e) { return []; }
 }
@@ -677,7 +627,6 @@ function toggleSave(id) {
   syncSaveMarks();
 }
 
-// Tick / untick the "Consider" boxes in the chat to match the shortlist
 function syncSaveMarks() {
   chatBox().querySelectorAll('[data-save]').forEach(btn => {
     const on = isSaved(Number(btn.dataset.save));
@@ -738,7 +687,6 @@ function shortlistHtml() {
     <p class="small muted">Prices are asking prices from the listings. Your shortlist is saved in this browser.</p>`;
 }
 
-// Show the shortlist in the chat without losing the current reply options
 async function showShortlist() {
   if (busy || typing) return;
   const keep = session().replies;
@@ -750,9 +698,6 @@ async function showShortlist() {
   renderReplies();
 }
 
-// ---------------------------------------------------------------------------
-// HANDLING ANSWERS
-// ---------------------------------------------------------------------------
 function nextAfterPerson() {
   const s = state();
   s.idx += 1;
@@ -834,9 +779,6 @@ const HANDLERS = {
   dropPairs() { const s = state(); s.pairs = []; s.levels = []; runSolve(); },
 };
 
-// ===========================================================================
-// SESSIONS & HISTORY
-// ===========================================================================
 function newSession() {
   const s = {
     id: 'session_' + Date.now(),
@@ -854,7 +796,7 @@ function newSession() {
 
 function startConversation() {
   const c = session();
-  if (c && c.messages.length <= 2 && !c.state.count) {   // current session is still empty: reuse it
+  if (c && c.messages.length <= 2 && !c.state.count) {
     c.messages = []; c.replies = null; c.state = newState();
     chatBox().innerHTML = '';
     renderReplies();
@@ -895,9 +837,6 @@ function renderHistory() {
   });
 }
 
-// ===========================================================================
-// SIDEBAR (a slide-out drawer with a dim backdrop on phones)
-// ===========================================================================
 const isMobile = () => window.matchMedia('(max-width: 767px)').matches;
 
 function setSidebar(open) {
@@ -920,7 +859,6 @@ function initChrome() {
   });
   document.getElementById('reply-input-form').addEventListener('submit', submitTyped);
 
-  // "Consider" checkboxes on home cards (cards are re-drawn from saved HTML, so listen on the chat box)
   chatBox().addEventListener('click', e => {
     const btn = e.target.closest('[data-save]');
     if (btn) toggleSave(Number(btn.dataset.save));
