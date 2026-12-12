@@ -1,190 +1,93 @@
 <!doctype html>
-<html class="no-js" lang="vi">
+<html lang="en">
 
 <head>
   <meta charset="utf-8">
-  <title>Tư vấn nhà Hà Nội</title>
+  <title>Hanoi Home Advisor</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
-  <!-- Google Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-  <!-- Tailwind CSS CDN + bảng màu "giấy cổ" -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              dark: '#0c0906',
-              panel: '#181310',
-              border: '#332a19',
-              cobalt: '#8a4a1c',
-              electric: '#b3862c',
-              coral: '#a8391b',
-              gold: '#caa04a',
-              success: '#7a8f4a',
-            },
-            paper: {
-              50: '#fbf5e6',
-              100: '#f7efd9',
-              200: '#f0e2bd',
-              300: '#e6d09a',
-              400: '#d9c79a',
-              500: '#c9a973',
-              ink: '#3a2a18',
-              inksoft: '#6b5637',
-            }
-          },
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-            serif: ['"Cormorant Garamond"', 'ui-serif', 'Georgia', 'serif'],
-          }
-        }
-      }
-    }
-  </script>
-
-  <!-- Chọn giao diện sáng/tối trước khi vẽ trang để không bị nhấp nháy -->
-  <script>
-    (function () {
-      let savedTheme = null;
-      try { savedTheme = localStorage.getItem('theme'); } catch (e) {}
-      if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    })();
-  </script>
-
   <link rel="stylesheet" href="css/main.css">
 </head>
 
-<body class="bg-paper-100 dark:bg-brand-dark text-paper-ink dark:text-[#ece0c4] font-sans h-screen flex flex-col overflow-hidden transition-colors duration-300">
+<body>
 
-  <!-- ĐẦU TRANG -->
-  <header class="sk-rule paper-panel-texture bg-paper-100 dark:bg-brand-panel border-b border-paper-400 dark:border-brand-border px-6 py-4 flex justify-between items-center shrink-0 transition-colors duration-300 shadow-sm dark:shadow-none z-10 relative">
-    <div class="flex items-center space-x-3 relative z-10 min-w-0">
-      <div class="bot-avatar bot-avatar-lg shrink-0" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></div>
-      <div class="min-w-0">
-        <h1 class="font-serif italic font-bold text-2xl md:text-3xl tracking-tight text-paper-ink dark:text-[#f1e7ce] flex items-center flex-wrap transition-colors duration-300">
-          Tư vấn&nbsp;<span class="bb-blue">Nhà</span>
-          <span class="sk-wob sk-tilt-b ml-3 px-3 py-1 text-[13px] not-italic font-sans font-normal bg-brand-electric/10 text-brand-electric border border-brand-electric/25 tracking-wider hidden sm:inline">CSP · Hà Nội</span>
-        </h1>
-      </div>
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></div>
+      <h1>Hanoi Home Advisor<small>Find homes that fit your family and budget</small></h1>
     </div>
-
-    <!-- Ô tìm trong lịch sử -->
-    <form id="history-search-form" class="sk-search hidden md:flex items-center relative z-10 flex-1 max-w-sm mx-8" role="search" onsubmit="return false;">
-      <i class="fa-solid fa-magnifying-glass sk-search-icon" aria-hidden="true"></i>
-      <input id="history-search" type="search" autocomplete="off"
-             class="sk-search-input" placeholder="Tìm trong lịch sử tư vấn"
-             aria-label="Tìm trong lịch sử tư vấn">
+    <form class="header-search" role="search" onsubmit="return false;">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input id="history-search" type="search" autocomplete="off" placeholder="Search past searches" aria-label="Search past searches">
     </form>
-
-    <div class="flex items-center space-x-4 text-xs relative z-10">
-      <button id="theme-toggle-btn" class="theme-pill" role="switch" title="Chuyển giao diện Sáng/Tối" aria-label="Chuyển giao diện Sáng/Tối">
-        <span class="theme-pill-knob" aria-hidden="true"></span>
-        <i class="fa-solid fa-sun" aria-hidden="true"></i>
-        <i class="fa-solid fa-moon" aria-hidden="true"></i>
-      </button>
-    </div>
   </header>
 
-  <main class="flex-1 flex overflow-hidden relative">
-
-    <!-- Lớp nền mờ khi mở thanh bên trên điện thoại (bấm vào để đóng) -->
+  <main class="app-main">
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <!-- THANH BÊN -->
-    <aside id="sidebar-panel" class="sidebar-panel sidebar-transition w-80 flex flex-col shrink-0 relative z-20">
-      <div class="w-80 flex flex-col flex-1 overflow-hidden relative z-10 px-3 pt-4">
-
-        <div class="flex items-center justify-between px-3 mb-1.5 shrink-0">
-          <span class="side-label">Công cụ</span>
-          <button id="btn-close-sidebar" class="side-icon-btn" title="Thu gọn thanh bên" aria-label="Thu gọn thanh bên">
+    <!-- SIDEBAR -->
+    <aside id="sidebar-panel" class="sidebar">
+      <div class="sidebar-inner">
+        <div class="side-head">
+          <span class="side-label">Menu</span>
+          <button id="btn-close-sidebar" class="side-icon-btn" title="Hide sidebar" aria-label="Hide sidebar">
             <i class="fa-solid fa-angles-left"></i>
           </button>
         </div>
-
-        <nav class="space-y-0.5 shrink-0">
-          <button type="button" data-action="new" class="side-item is-active">
-            <i class="fa-regular fa-comment"></i>
-            <span>Tư vấn mới</span>
+        <nav>
+          <button type="button" data-action="new" class="side-item">
+            <i class="fa-solid fa-plus"></i><span>New search</span>
           </button>
-          <button type="button" data-action="about-csp" class="side-item">
-            <i class="fa-solid fa-diagram-project"></i>
-            <span>Bài toán CSP là gì?</span>
-          </button>
-          <button type="button" data-action="about-data" class="side-item">
-            <i class="fa-regular fa-building"></i>
-            <span>Về dữ liệu</span>
-          </button>
-          <button type="button" id="side-theme-toggle" class="side-item">
-            <i class="fa-regular fa-sun"></i>
-            <span>Đổi giao diện</span>
+          <button type="button" data-action="shortlist" class="side-item">
+            <i class="fa-solid fa-table-list"></i><span>Compare my shortlist</span>
           </button>
         </nav>
 
         <div class="side-divider"></div>
 
-        <div class="flex items-center justify-between px-3 mb-1.5 shrink-0">
-          <span class="side-label">Lịch sử tư vấn</span>
-          <button data-action="new" class="side-icon-btn" title="Bắt đầu tư vấn mới" aria-label="Bắt đầu tư vấn mới">
-            <i class="fa-solid fa-plus"></i>
-          </button>
+        <div class="side-head">
+          <span class="side-label">Shortlist<span id="shortlist-count" class="side-count">0</span></span>
         </div>
+        <div id="shortlist-list"></div>
 
-        <div class="flex-1 overflow-y-auto pb-4">
-          <div id="chat-history-list" class="space-y-0.5"></div>
+        <div class="side-divider"></div>
+
+        <div class="side-head">
+          <span class="side-label">History</span>
         </div>
-      </div>
+        <div id="chat-history-list"></div>
 
-      <div class="w-80 shrink-0 select-none px-3 pb-3 pt-3 relative z-10 side-account-wrap">
         <div class="side-foot">
-          Bài tập lớn môn Nhập môn Trí tuệ Nhân tạo — HUST.<br>
-          Giao diện do AI hỗ trợ dựng; thuật toán CSP do nhóm tự viết.
+          Introduction to Artificial Intelligence course project — HUST.
         </div>
       </div>
     </aside>
 
-    <!-- KHUNG CHAT -->
-    <section class="flex-1 flex flex-col bg-gradient-to-br from-[#f2e6c9] via-[#ecdfbd] to-[#e4d3a6] dark:from-brand-dark dark:to-[#0f0c08] relative transition-colors duration-300 overflow-hidden custom-mesh-bg">
-
-      <div class="sk-rule bg-paper-100/80 dark:bg-brand-panel/40 border-b border-paper-400 dark:border-brand-border px-4 py-2 flex justify-between items-center text-xs text-paper-inksoft dark:text-slate-400 shrink-0 transition-colors duration-300 min-h-[45px] relative z-10">
-        <div class="flex items-center space-x-3 min-w-0">
-          <button id="btn-open-sidebar" class="sk-chip sk-edge sk-edge-soft sk-lift hidden flex items-center space-x-1 px-3.5 py-1.5 bg-paper-50 border border-paper-400 text-xs text-[#8a4a1c] shadow-sm hover:bg-paper-200 transition-all dark:bg-brand-panel dark:border-brand-border dark:text-brand-electric">
-            <i class="fa-solid fa-angles-right mr-1"></i> Lịch sử
-          </button>
-          <div class="flex items-center space-x-2 min-w-0">
-            <span class="w-1.5 h-1.5 rounded-full bg-brand-electric inline-block animate-pulse shrink-0"></span>
-            <span class="truncate">Mẹo: bấm câu trả lời có sẵn, gõ số của riêng mình, hoặc bấm “Không quan trọng”.</span>
-          </div>
+    <!-- CHAT -->
+    <section class="chat">
+      <div class="chat-bar">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <button id="btn-open-sidebar" class="btn hidden"><i class="fa-solid fa-angles-right"></i>Menu</button>
+          <span class="tip">Tip: click a suggested answer, type your own number, or choose “Doesn't matter”.</span>
         </div>
-        <button data-action="new" class="sk-chip sk-edge sk-edge-soft sk-lift sk-tilt-a hover:text-paper-ink dark:hover:text-white transition-colors flex items-center space-x-1 text-[11px] bg-paper-50 dark:bg-brand-panel hover:bg-paper-200 dark:hover:bg-brand-border px-3 py-1 border border-paper-400 dark:border-brand-border/40 shadow-sm shrink-0">
-          <i class="fa-solid fa-rotate-left"></i>
-          <span class="hidden sm:inline">Tư vấn lại từ đầu</span>
-        </button>
+        <button data-action="new" class="btn"><i class="fa-solid fa-rotate-left"></i><span>Start over</span></button>
       </div>
 
-      <!-- Tin nhắn -->
-      <div id="chat-box" class="flex-1 p-6 overflow-y-auto space-y-6 relative z-10" aria-live="polite"></div>
+      <div id="chat-box" aria-live="polite"></div>
 
-      <!-- CÂU TRẢ LỜI CÓ SẴN + Ô GÕ SỐ/TÊN RIÊNG -->
-      <footer class="px-4 pb-4 pt-2 bg-transparent shrink-0 relative z-10">
-        <div id="reply-tray" class="reply-tray sk-edge sk-edge-strong sk-input-shell" role="group" aria-label="Câu trả lời">
+      <footer class="chat-footer">
+        <div id="reply-tray" class="reply-tray" role="group" aria-label="Answers">
           <div id="reply-hint" class="reply-hint"></div>
           <div id="reply-options" class="reply-options"></div>
           <form id="reply-input-form" class="reply-input-row" hidden autocomplete="off">
-            <input id="reply-input" class="reply-input" type="text" aria-label="Nhập câu trả lời của riêng mình">
+            <input id="reply-input" class="reply-input" type="text" aria-label="Type your own answer">
             <span id="reply-unit" class="reply-unit"></span>
-            <button type="submit" class="reply-chip is-primary reply-confirm"><i class="fa-solid fa-arrow-right"></i><span>Gửi</span></button>
+            <button type="submit" class="reply-chip is-primary"><i class="fa-solid fa-arrow-right"></i><span>Send</span></button>
             <span id="reply-error" class="reply-error" role="alert"></span>
           </form>
         </div>

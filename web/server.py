@@ -10,7 +10,7 @@ This file contains NO search algorithm. It only:
   3. calls the Module 5 solver (branch and bound for suggestions, backtracking to compare heuristics),
   4. sends the results and the counters (nodes, backtracks, pruned values) back to the page.
 Python standard library only — nothing to install.
-The page itself (web/static) is in Vietnamese and was built with AI help.
+The page itself (web/static) is in English and was built with AI help.
 """
 
 import csv
@@ -38,7 +38,7 @@ PRIORITIES = ("tiết kiệm", "rộng", "đáng tiền")
 MAX_PEOPLE = 5
 
 CONFIGS = [
-    ("Backtracking thuần",      {"mrv": False, "lcv": False, "fc": False}),
+    ("Plain backtracking",      {"mrv": False, "lcv": False, "fc": False}),
     ("+ Forward Checking",      {"mrv": False, "lcv": False, "fc": True}),
     ("+ FC + MRV/Degree",       {"mrv": True,  "lcv": False, "fc": True}),
     ("+ FC + MRV/Degree + LCV", {"mrv": True,  "lcv": True,  "fc": True}),
@@ -81,18 +81,18 @@ def optional_number(value, kind=float):
 def parse_request(body):
     people = body.get("people")
     if not isinstance(people, list) or not 1 <= len(people) <= MAX_PEOPLE:
-        raise ValueError(f"Cần từ 1 đến {MAX_PEOPLE} căn.")
+        raise ValueError(f"Choose between 1 and {MAX_PEOPLE} homes.")
     requirements = {}
     for p in people:
         name = str(p.get("name", "")).strip()[:40]
         if not name or name in requirements:
-            raise ValueError("Mỗi căn cần một tên riêng.")
+            raise ValueError("Each home needs its own name.")
         types = p.get("types") or None
         districts = p.get("districts") or None
         if types is not None and not set(types) <= set(TYPES):
-            raise ValueError("Loại nhà không hợp lệ.")
+            raise ValueError("Invalid home type.")
         if districts is not None and not set(districts) <= set(DISTRICTS):
-            raise ValueError("Quận không hợp lệ.")
+            raise ValueError("Invalid district.")
         requirements[name] = {
             "max_price": optional_number(p.get("max_price")),
             "min_area": optional_number(p.get("min_area")),
@@ -110,7 +110,7 @@ def parse_request(body):
 
     priority = body.get("priority") or "tiết kiệm"
     if priority not in PRIORITIES:
-        raise ValueError("Ưu tiên không hợp lệ.")
+        raise ValueError("Invalid priority.")
     exclude = {int(i) for i in body.get("exclude") or []}
     return (requirements, pairs("same_street_pairs"), pairs("same_district_pairs"),
             optional_number(body.get("total_budget")), priority, exclude)
@@ -228,13 +228,13 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         routes = {"/api/solve": solve, "/api/compare": compare}
         if self.path not in routes:
-            return self.send_json(404, {"error": "Không có đường dẫn này."})
+            return self.send_json(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(length) or b"{}")
             return self.send_json(200, routes[self.path](body))
         except (ValueError, KeyError, TypeError) as e:
-            return self.send_json(400, {"error": str(e) or "Yêu cầu không hợp lệ."})
+            return self.send_json(400, {"error": str(e) or "Invalid request."})
 
     def log_message(self, fmt, *args):
         if self.path.startswith("/api/") and self.command == "POST":

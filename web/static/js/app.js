@@ -1,42 +1,48 @@
 /*
- * Chatbot hỏi–đáp theo kịch bản (rule-based) cho bộ giải CSP của nhóm.
+ * Rule-based question-and-answer chatbot for the group's home advisor.
  *
- * Mỗi lượt, trợ lý hỏi một câu và đưa ra các câu trả lời có sẵn. Khách có thể bấm
- * một câu trả lời, gõ con số của riêng mình, hoặc bấm "Không quan trọng" để bỏ qua.
- * Trang chỉ thu thập yêu cầu rồi gửi về web/server.py — mọi việc tìm và xếp hạng
- * căn nhà đều do code Python của nhóm (Module 1–5) làm.
+ * Each turn, the assistant asks one question and offers ready-made answers. The customer can click
+ * an answer, type their own number, or click "Doesn't matter" to skip. The page only collects the
+ * requirements and sends them to web/server.py — all searching and ranking of homes is done by
+ * the group's Python code (Modules 1–5).
+ *
+ * Shortlist: every suggested home has a "Consider" checkbox. Ticked homes are kept in the
+ * shortlist (sidebar, saved in the browser) so the customer can compare them later.
  */
 'use strict';
 
 // ===========================================================================
-// DỮ LIỆU CỐ ĐỊNH
+// FIXED DATA
 // ===========================================================================
-const ROLE_NAMES = ['Bản thân', 'Vợ chồng', 'Bố mẹ', 'Ông bà', 'Con trai', 'Con gái', 'Anh chị em'];
+const ROLE_NAMES = ['Myself', 'Spouse', 'Parents', 'Grandparents', 'Son', 'Daughter', 'Sibling'];
 const ROLE_ICON = {
-  'Bản thân': 'fa-user', 'Vợ chồng': 'fa-heart', 'Bố mẹ': 'fa-user-group', 'Ông bà': 'fa-person-cane',
-  'Con trai': 'fa-person', 'Con gái': 'fa-person-dress', 'Anh chị em': 'fa-people-group',
+  'Myself': 'fa-user', 'Spouse': 'fa-heart', 'Parents': 'fa-user-group', 'Grandparents': 'fa-person-cane',
+  'Son': 'fa-person', 'Daughter': 'fa-person-dress', 'Sibling': 'fa-people-group',
 };
+// Home types in the data are in Vietnamese; show them in English
 const TYPE_SHORT = {
-  'Căn hộ chung cư': 'Chung cư', 'Nhà tập thể': 'Tập thể', 'Nhà riêng': 'Nhà riêng',
-  'Biệt thự/Liền kề': 'Biệt thự/Liền kề', 'Shophouse': 'Shophouse',
+  'Căn hộ chung cư': 'Apartment', 'Nhà tập thể': 'Old apartment block', 'Nhà riêng': 'House',
+  'Biệt thự/Liền kề': 'Villa / Townhouse', 'Shophouse': 'Shophouse',
 };
+// Keys are the values the solver expects (Module 1); only the labels are shown
 const PRIORITY = {
-  'tiết kiệm': { label: 'Tiết kiệm nhất', note: 'tổng tiền thấp nhất', icon: 'fa-piggy-bank' },
-  'rộng': { label: 'Rộng nhất', note: 'tổng diện tích lớn nhất', icon: 'fa-maximize' },
-  'đáng tiền': { label: 'Đáng tiền nhất', note: 'giá mỗi m² thấp nhất', icon: 'fa-scale-balanced' },
+  'tiết kiệm': { label: 'Cheapest', note: 'lowest total price', icon: 'fa-piggy-bank' },
+  'rộng': { label: 'Largest', note: 'largest total area', icon: 'fa-maximize' },
+  'đáng tiền': { label: 'Best value', note: 'lowest price per m²', icon: 'fa-scale-balanced' },
 };
-const SKIP = 'Không quan trọng';
+const SKIP = "Doesn't matter";
+const SHORTLIST_KEY = 'hanoi-home-shortlist';
 
-// Các câu hỏi cho từng căn. Mỗi câu đều bỏ qua được (giá trị null = "không quan trọng").
+// Questions for each home. Every question can be skipped (null = "doesn't matter").
 const FIELDS = [
-  { key: 'districts', kind: 'multi', ask: p => `Căn của <strong>${p}</strong> nên ở <strong>quận/huyện</strong> nào?` },
-  { key: 'types', kind: 'multi', ask: p => `<strong>${p}</strong> muốn <strong>loại nhà</strong> nào?` },
-  { key: 'max_price', kind: 'number', ask: p => `<strong>Giá tối đa</strong> cho căn của <strong>${p}</strong>?`,
-    options: [2, 3, 5, 7, 10, 15], unit: 'tỷ', min: 0.1, max: 500, placeholder: 'Số khác, ví dụ 3,7' },
-  { key: 'min_area', kind: 'number', ask: p => `<strong>Diện tích tối thiểu</strong> cho <strong>${p}</strong>?`,
-    options: [30, 50, 70, 100], unit: 'm²', min: 5, max: 1000, placeholder: 'Số khác, ví dụ 65' },
-  { key: 'min_bedrooms', kind: 'number', ask: p => `<strong>${p}</strong> cần ít nhất mấy <strong>phòng ngủ</strong>?`,
-    options: [1, 2, 3, 4], unit: 'phòng ngủ', min: 1, max: 10, integer: true, placeholder: 'Số khác' },
+  { key: 'districts', kind: 'multi', ask: p => `Which <strong>district(s)</strong> should the home for <strong>${p}</strong> be in?` },
+  { key: 'types', kind: 'multi', ask: p => `What <strong>type of home</strong> does <strong>${p}</strong> want?` },
+  { key: 'max_price', kind: 'number', ask: p => `What is the <strong>maximum price</strong> for <strong>${p}</strong>'s home?`,
+    options: [2, 3, 5, 7, 10, 15], unit: 'bn VND', min: 0.1, max: 500, placeholder: 'Other, e.g. 3.7' },
+  { key: 'min_area', kind: 'number', ask: p => `What is the <strong>minimum area</strong> for <strong>${p}</strong>?`,
+    options: [30, 50, 70, 100], unit: 'm²', min: 5, max: 1000, placeholder: 'Other, e.g. 65' },
+  { key: 'min_bedrooms', kind: 'number', ask: p => `How many <strong>bedrooms</strong> does <strong>${p}</strong> need at least?`,
+    options: [1, 2, 3, 4], unit: 'bedrooms', min: 1, max: 10, integer: true, placeholder: 'Other' },
 ];
 
 let META = null;
@@ -44,20 +50,23 @@ let sessions = [];
 let activeId = null;
 let historyQuery = '';
 let busy = false;
-let typing = false;          // trợ lý đang "gõ": tạm khoá chuyển phiên để câu hỏi không lạc sang phiên khác
+let typing = false;          // assistant is "typing": block switching sessions so the question doesn't land in another one
+const homeCache = {};        // id -> home shown in a suggestion (used to add it to the shortlist)
+let shortlist = loadShortlist();
 
 // ===========================================================================
-// TIỆN ÍCH
+// HELPERS
 // ===========================================================================
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function num(v, digits = 2) {
-  return Number(v).toLocaleString('vi-VN', { maximumFractionDigits: digits });
+  return Number(v).toLocaleString('en-US', { maximumFractionDigits: digits });
 }
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
-function listLabel(list, short = null, any = 'Không quan trọng') {
+function typeName(t) { return TYPE_SHORT[t] || t; }
+function listLabel(list, short = null, any = SKIP) {
   if (!list || !list.length) return any;
   return list.map(x => (short && short[x]) || x).join(', ');
 }
@@ -67,12 +76,14 @@ function personTag(p) {
 function emptyReq() {
   return { districts: null, types: null, max_price: null, min_area: null, min_bedrooms: null };
 }
+function plural(n, word) { return `${n} ${word}${Number(n) === 1 ? '' : 's'}`; }
+function pricePerM2(h) { return h.price * 1000 / h.area; }   // billion VND / m² -> million VND / m²
 
 function session() { return sessions.find(s => s.id === activeId) || null; }
 function state() { return session().state; }
 
 // ===========================================================================
-// VẼ TIN NHẮN
+// DRAWING MESSAGES
 // ===========================================================================
 const chatBox = () => document.getElementById('chat-box');
 
@@ -81,10 +92,9 @@ function scrollChatToBottom() {
   box.scrollTop = box.scrollHeight;
 }
 
-// Khay câu trả lời bên dưới có thể cao lên SAU khi tin mới đã hiện (vd. 2 hàng nút chọn quận),
-// làm khung chat thấp đi và che mất tin cuối. Nên: mỗi khi khung chat đổi chiều cao, nếu TRƯỚC
-// đó (với chiều cao cũ) đang ở cuối thì cuộn xuống cuối lần nữa. Khách đang cuộn lên đọc tin cũ,
-// hoặc đang đọc từ đầu một tin dài, thì giữ nguyên.
+// The reply tray below can grow AFTER a new message appears, making the chat area shorter and
+// hiding the last message. So whenever the chat area changes height, scroll to the bottom again
+// if it was at the bottom before.
 function keepLatestVisible() {
   const box = chatBox();
   let lastHeight = box.clientHeight;
@@ -97,27 +107,17 @@ function keepLatestVisible() {
 
 function botBubble(html) {
   return `
-    <div class="flex items-start space-x-3.5 message-fade-in">
-      <div class="bot-avatar shrink-0" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></div>
-      <div class="space-y-1 max-w-[85%] min-w-0">
-        <div class="sk-bubble sk-edge sk-edge-strong sk-lift bg-paper-50/70 dark:bg-[#1c150c]/60 text-paper-ink dark:text-slate-200 px-5 py-3.5 border border-paper-300/70 dark:border-[#3a2f1c]/50 text-[13.5px] leading-relaxed bot-text">
-          ${html}
-        </div>
-      </div>
+    <div class="msg message-fade-in">
+      <div class="avatar avatar-bot" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></div>
+      <div class="bubble bubble-bot">${html}</div>
     </div>`;
 }
 
 function userBubble(text) {
   return `
-    <div class="flex items-start space-x-3 justify-end message-fade-in">
-      <div class="space-y-1 max-w-[80%]">
-        <div class="sk-bubble-user sk-edge sk-edge-strong sk-fill-brand sk-lift bg-gradient-to-r from-[#8a4a1c] to-[#c9862f] text-white px-5 py-3 shadow-md">
-          <p class="text-sm leading-relaxed">${esc(text)}</p>
-        </div>
-      </div>
-      <div class="sk-avatar-alt w-9 h-9 bg-white dark:bg-brand-panel border border-paper-300 dark:border-brand-border flex items-center justify-center shrink-0 shadow-sm">
-        <i class="fa-solid fa-user text-brand-electric text-sm"></i>
-      </div>
+    <div class="msg msg-user message-fade-in">
+      <div class="bubble bubble-user">${esc(text)}</div>
+      <div class="avatar avatar-user" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
     </div>`;
 }
 
@@ -126,7 +126,8 @@ function pushMessage(role, content) {
   const box = chatBox();
   box.insertAdjacentHTML('beforeend', html);
   session().messages.push(html);
-  // Tin dài (danh sách gợi ý, giải thích) thì cuộn tới ĐẦU tin để đọc từ trên xuống
+  syncSaveMarks();
+  // Long messages (suggestion lists): scroll to the TOP of the message so it reads top-down
   const el = box.lastElementChild;
   if (role === 'bot' && el.offsetHeight > box.clientHeight * 0.8) {
     box.scrollTop = el.offsetTop - 12;
@@ -137,15 +138,9 @@ function pushMessage(role, content) {
 
 function showTyping() {
   chatBox().insertAdjacentHTML('beforeend', `
-    <div id="typing-indicator" class="flex items-start space-x-3.5 message-fade-in">
-      <div class="bot-avatar shrink-0" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></div>
-      <div class="sk-bubble sk-edge sk-edge-strong sk-lift bg-paper-50/70 dark:bg-[#1c150c]/60 px-4 py-3 border border-paper-300/70 dark:border-[#3a2f1c]/50">
-        <div class="flex items-center space-x-1.5 py-1">
-          <span class="w-2 h-2 bg-paper-500 dark:bg-stone-500 rounded-full typing-dot inline-block"></span>
-          <span class="w-2 h-2 bg-paper-500 dark:bg-stone-500 rounded-full typing-dot inline-block"></span>
-          <span class="w-2 h-2 bg-paper-500 dark:bg-stone-500 rounded-full typing-dot inline-block"></span>
-        </div>
-      </div>
+    <div id="typing-indicator" class="msg message-fade-in">
+      <div class="avatar avatar-bot" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></div>
+      <div class="bubble bubble-bot"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
     </div>`);
   scrollChatToBottom();
 }
@@ -163,13 +158,13 @@ async function say(html, delay = 350) {
 function userSays(text) { pushMessage('user', text); }
 
 // ===========================================================================
-// KHAY TRẢ LỜI: câu trả lời có sẵn + ô gõ số/tên riêng
+// REPLY TRAY: ready-made answers + a box to type your own number/name
 //
 // spec = { hint, mode: 'single' | 'multi', handler,
 //          options: [{label, value, say?, icon?, handler?, primary?, selected?, skip?}],
 //          confirm?, confirmEmpty?, minSelect?, showFirst?,
 //          input?: {kind: 'number' | 'text', placeholder, unit?, min?, max?, integer?} }
-// spec chỉ chứa dữ liệu (không chứa hàm) nên lưu lại được cùng phiên trò chuyện.
+// spec holds only data (no functions) so it can be stored with the session.
 // ===========================================================================
 function setReplies(spec) {
   session().replies = spec;
@@ -185,11 +180,11 @@ function renderReplies() {
   hint.textContent = '';
   form.hidden = true;
   if (busy) {
-    hint.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i>Đang tìm căn phù hợp…';
+    hint.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Looking for matching homes…';
     return;
   }
   if (!spec) return;
-  hint.textContent = spec.hint || (spec.mode === 'multi' ? 'Chọn một hoặc nhiều mục, rồi bấm xác nhận' : 'Chọn một câu trả lời');
+  hint.textContent = spec.hint || (spec.mode === 'multi' ? 'Choose one or more, then confirm' : 'Choose an answer');
 
   const hidden = spec.showFirst && !spec.expanded ? spec.options.length - spec.showFirst : 0;
   spec.options.forEach((opt, i) => {
@@ -212,7 +207,7 @@ function renderReplies() {
     const more = document.createElement('button');
     more.type = 'button';
     more.className = 'reply-chip is-skip';
-    more.innerHTML = `<i class="fa-solid fa-ellipsis"></i><span>Thêm ${hidden} mục</span>`;
+    more.innerHTML = `<i class="fa-solid fa-ellipsis"></i><span>${hidden} more</span>`;
     more.addEventListener('click', () => { spec.expanded = true; renderReplies(); });
     box.appendChild(more);
   }
@@ -221,9 +216,9 @@ function renderReplies() {
     const chosen = spec.options.filter(o => o.selected).length;
     const ok = document.createElement('button');
     ok.type = 'button';
-    ok.className = 'reply-chip is-primary reply-confirm';
+    ok.className = 'reply-chip is-primary';
     ok.disabled = chosen < (spec.minSelect ?? 1);
-    const label = chosen === 0 && spec.confirmEmpty ? spec.confirmEmpty : (spec.confirm || 'Xong');
+    const label = chosen === 0 && spec.confirmEmpty ? spec.confirmEmpty : (spec.confirm || 'Done');
     ok.innerHTML = `<i class="fa-solid fa-arrow-right"></i><span>${esc(label)}</span>`;
     ok.addEventListener('click', () => {
       const idx = spec.options.map((o, i) => (o.selected ? i : -1)).filter(i => i >= 0);
@@ -235,7 +230,6 @@ function renderReplies() {
   if (spec.input) {
     form.hidden = false;
     const input = document.getElementById('reply-input');
-    input.type = spec.input.kind === 'number' ? 'text' : 'text';
     input.inputMode = spec.input.kind === 'number' ? 'decimal' : 'text';
     input.placeholder = spec.input.placeholder || '';
     input.value = '';
@@ -250,7 +244,7 @@ function answer(spec, indexes) {
   session().replies = null;
   renderReplies();
   if (spec.mode === 'multi') {
-    userSays(opts.length ? opts.map(o => o.say || o.label).join(', ') : (spec.confirmEmpty || 'Không chọn'));
+    userSays(opts.length ? opts.map(o => o.say || o.label).join(', ') : (spec.confirmEmpty || 'None'));
     HANDLERS[spec.handler](opts.map(o => o.value));
   } else {
     const o = opts[0];
@@ -259,7 +253,7 @@ function answer(spec, indexes) {
   }
 }
 
-// Ô gõ riêng: số (chấp nhận "3,7" hoặc "3.7") hoặc tên
+// Typed answer: a number (accepts "3.7" or "3,7") or a name
 function submitTyped(event) {
   event.preventDefault();
   const spec = session()?.replies;
@@ -271,11 +265,11 @@ function submitTyped(event) {
     value = Number(raw.replace(',', '.'));
     const { min, max, integer } = spec.input;
     if (!raw || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
-      err.textContent = `Hãy nhập ${integer ? 'số nguyên' : 'một số'} từ ${num(min)} đến ${num(max)}.`;
+      err.textContent = `Please enter ${integer ? 'a whole number' : 'a number'} from ${num(min)} to ${num(max)}.`;
       return;
     }
   } else if (!raw || raw.length > 30) {
-    err.textContent = 'Hãy nhập tên từ 1 đến 30 ký tự.';
+    err.textContent = 'Please enter a name of 1 to 30 characters.';
     return;
   }
   session().replies = null;
@@ -285,7 +279,7 @@ function submitTyped(event) {
 }
 
 // ===========================================================================
-// KỊCH BẢN HỘI THOẠI
+// CONVERSATION SCRIPT
 // ===========================================================================
 function newState() {
   return { count: 0, people: [], idx: 0, field: 0, pairs: [], levels: [], pairIdx: 0,
@@ -294,22 +288,23 @@ function newState() {
 const cur = () => state().people[state().idx];
 
 async function greet() {
-  const types = META.types.map(([t, n]) => `${num(n, 0)} ${TYPE_SHORT[t].toLowerCase()}`).join(', ');
+  const types = META.types.map(([t, n]) => `${num(n, 0)} ${typeName(t).toLowerCase()}s`).join(', ');
   await say(`
-    <p>Xin chào anh/chị! Em là trợ lý tư vấn mua nhà ở <strong>Hà Nội</strong>.</p>
-    <p class="text-paper-inksoft dark:text-slate-300">Em có <strong>${num(META.houses, 0)}</strong> tin rao bán (tháng 6–12/2025)
-      ở ${META.districts.length} quận/huyện: ${types}.</p>
-    <p class="text-paper-inksoft dark:text-slate-300">Em sẽ hỏi vài câu. Mục nào không quan trọng thì anh/chị cứ bấm
-      <strong>“${SKIP}”</strong>; muốn con số khác thì gõ vào ô bên dưới. Cuối cùng em đưa ra
-      <strong>vài gợi ý tốt nhất</strong> để anh/chị so sánh và tự chọn.</p>`, 250);
+    <p>Hello! I'm your assistant for buying a home in <strong>Hanoi</strong>.</p>
+    <p class="muted">I have <strong>${num(META.houses, 0)}</strong> listings for sale
+      in ${META.districts.length} districts: ${types}.</p>
+    <p class="muted">I'll ask a few questions. If something doesn't matter to you, just click
+      <strong>“${SKIP}”</strong>; for a different number, type it in the box below. At the end I'll show
+      <strong>the best few suggestions</strong> for you to compare. Tick <strong>“Consider”</strong> on any home
+      to add it to your shortlist.</p>`, 250);
   askCount();
 }
 
 async function askCount() {
-  await say('Anh/chị cần mua <strong>mấy căn</strong>?');
+  await say('How many <strong>homes</strong> do you need to buy?');
   const options = [];
   for (let n = 1; n <= META.max_people; n++) {
-    options.push({ label: n === 1 ? '1 căn' : `${n} căn`, say: n === 1 ? 'Một căn thôi' : `${n} căn`, value: n });
+    options.push({ label: n === 1 ? '1 home' : `${n} homes`, say: n === 1 ? 'Just one' : `${n} homes`, value: n });
   }
   setReplies({ mode: 'single', handler: 'count', options });
 }
@@ -317,28 +312,28 @@ async function askCount() {
 async function askName() {
   const s = state();
   const used = new Set(s.people.map(p => p.name));
-  const text = s.count === 1 ? 'Căn này dành cho <strong>ai</strong>?'
-    : `Căn thứ <strong>${s.idx + 1}</strong> dành cho <strong>ai</strong>?`;
+  const text = s.count === 1 ? '<strong>Who</strong> is this home for?'
+    : `<strong>Who</strong> is home number <strong>${s.idx + 1}</strong> for?`;
   await say(text);
   setReplies({
-    mode: 'single', handler: 'name', hint: 'Chọn hoặc gõ tên — tên chỉ để phân biệt các căn',
+    mode: 'single', handler: 'name', hint: 'Choose or type a name — it is only used to tell the homes apart',
     options: [
       ...ROLE_NAMES.filter(n => !used.has(n)).map(n => ({ label: n, value: n, icon: ROLE_ICON[n] })),
-      { label: 'Bỏ qua', value: null, skip: true, say: 'Bỏ qua' },
+      { label: 'Skip', value: null, skip: true, say: 'Skip' },
     ],
-    input: { kind: 'text', placeholder: 'Tên khác…' },
+    input: { kind: 'text', placeholder: 'Other name…' },
   });
 }
 
 async function askSameAsBefore() {
   const s = state();
   const prev = s.people[s.idx - 1];
-  await say(`Yêu cầu cho <strong>${esc(cur().name)}</strong> có giống <strong>${esc(prev.name)}</strong> không?`);
+  await say(`Are the requirements for <strong>${esc(cur().name)}</strong> the same as for <strong>${esc(prev.name)}</strong>?`);
   setReplies({
     mode: 'single',
     options: [
-      { label: `Giống ${prev.name}`, handler: 'sameAsBefore', value: true, primary: true },
-      { label: 'Hỏi riêng', handler: 'sameAsBefore', value: false },
+      { label: `Same as ${prev.name}`, handler: 'sameAsBefore', value: true, primary: true },
+      { label: 'Ask separately', handler: 'sameAsBefore', value: false },
     ],
   });
 }
@@ -350,15 +345,15 @@ async function askField() {
   await say(f.ask(esc(p.name)));
   if (f.key === 'districts') {
     setReplies({
-      mode: 'multi', handler: 'field', minSelect: 0, showFirst: 12, confirmEmpty: 'Quận nào cũng được',
-      hint: 'Chọn một hoặc nhiều quận (số trong ngoặc là số tin rao)',
+      mode: 'multi', handler: 'field', minSelect: 0, showFirst: 12, confirmEmpty: 'Any district',
+      hint: 'Choose one or more districts (number of listings in brackets)',
       options: META.districts.map(([d, n]) => ({ label: `${d} (${num(n, 0)})`, say: d, value: d,
                                                 selected: (p.req.districts || []).includes(d) })),
     });
   } else if (f.key === 'types') {
     setReplies({
-      mode: 'multi', handler: 'field', minSelect: 0, confirmEmpty: 'Loại nào cũng được',
-      options: META.types.map(([t, n]) => ({ label: `${TYPE_SHORT[t]} (${num(n, 0)})`, say: TYPE_SHORT[t], value: t,
+      mode: 'multi', handler: 'field', minSelect: 0, confirmEmpty: 'Any type',
+      options: META.types.map(([t, n]) => ({ label: `${typeName(t)} (${num(n, 0)})`, say: typeName(t), value: t,
                                             selected: (p.req.types || []).includes(t) })),
     });
   } else {
@@ -382,45 +377,45 @@ async function askPairs() {
       options.push({ label: `${a} ↔ ${b}`, value: [a, b] });
     }
   }
-  await say('Có những ai cần <strong>ở gần nhau</strong> (để tiện qua lại chăm sóc) không?');
+  await say('Does anyone need to <strong>live close to each other</strong> (e.g. to take care of each other)?');
   setReplies({ mode: 'multi', handler: 'pairs', minSelect: 0, options,
-               confirmEmpty: 'Không cần ở gần nhau', hint: 'Mỗi cặp được chọn là một ràng buộc nhị phân' });
+               confirmEmpty: 'No need to be close', hint: 'Choose the pairs who should live close together' });
 }
 
-// Mỗi cặp có mức gần riêng: levels[i] = 'street' (cùng phố) hoặc 'district' (cùng quận) cho pairs[i]
+// Each pair has its own level: levels[i] = 'street' (same street) or 'district' (same district) for pairs[i]
 const levelOf = (s, i) => s.levels[i] || 'district';
-const levelWord = level => (level === 'street' ? 'cùng phố' : 'cùng quận');
+const levelWord = level => (level === 'street' ? 'same street' : 'same district');
 
 async function askLevel() {
   const s = state();
   const [a, b] = s.pairs[s.pairIdx];
-  await say(`<strong>${esc(a)}</strong> và <strong>${esc(b)}</strong> cần gần nhau ở mức nào ạ?`);
+  await say(`How close do <strong>${esc(a)}</strong> and <strong>${esc(b)}</strong> need to be?`);
   setReplies({
     mode: 'single', handler: 'level',
     options: [
-      { label: 'Cùng quận', value: 'district', icon: 'fa-map', primary: true },
-      { label: 'Cùng phố', value: 'street', icon: 'fa-road' },
+      { label: 'Same district', value: 'district', icon: 'fa-map', primary: true },
+      { label: 'Same street', value: 'street', icon: 'fa-road' },
     ],
   });
 }
 
 async function askBudget() {
   const s = state();
-  await say(s.afterResult ? 'Anh/chị muốn thử với <strong>tổng ngân sách</strong> bao nhiêu?'
-    : `<strong>Tổng ngân sách</strong> cho cả ${s.count} căn là bao nhiêu?`);
+  await say(s.afterResult ? 'What <strong>total budget</strong> would you like to try?'
+    : `What is the <strong>total budget</strong> for all ${s.count} homes?`);
   setReplies({
     mode: 'single', handler: 'budget',
     options: [
-      ...[6, 8, 10, 12, 15, 20, 30].map(b => ({ label: `${b} tỷ`, say: `Khoảng ${b} tỷ`, value: b, primary: b === s.budget })),
-      { label: 'Không giới hạn', value: null, skip: true },
+      ...[6, 8, 10, 12, 15, 20, 30].map(b => ({ label: `${b} bn VND`, say: `About ${b} bn VND`, value: b, primary: b === s.budget })),
+      { label: 'No limit', value: null, skip: true },
     ],
-    input: { kind: 'number', placeholder: 'Số khác, ví dụ 9,5', unit: 'tỷ', min: 0.1, max: 2000 },
+    input: { kind: 'number', placeholder: 'Other, e.g. 9.5', unit: 'bn VND', min: 0.1, max: 2000 },
   });
 }
 
 async function askPriority() {
   const s = state();
-  await say(`Khi xếp hạng các gợi ý, anh/chị <strong>ưu tiên</strong> điều gì?`);
+  await say('When ranking the suggestions, what matters <strong>most</strong> to you?');
   setReplies({
     mode: 'single', handler: 'priority',
     options: Object.entries(PRIORITY).map(([k, p]) => ({
@@ -434,41 +429,41 @@ function reqTable(people) {
       <td>${personTag(name)}</td>
       <td>${r.districts ? esc(listLabel(r.districts)) : dash}</td>
       <td>${r.types ? esc(listLabel(r.types, TYPE_SHORT)) : dash}</td>
-      <td>${r.max_price != null ? `≤ ${num(r.max_price)} tỷ` : dash}</td>
+      <td>${r.max_price != null ? `≤ ${num(r.max_price)} bn` : dash}</td>
       <td>${r.min_area != null ? `≥ ${num(r.min_area)} m²` : dash}</td>
       <td>${r.min_bedrooms != null ? `≥ ${r.min_bedrooms}` : dash}</td></tr>`).join('');
   return `<div class="table-wrap"><table class="req-table">
-    <thead><tr><th>Căn cho</th><th>Khu vực</th><th>Loại</th><th>Giá</th><th>Diện tích</th><th>PN</th></tr></thead>
+    <thead><tr><th>Home for</th><th>District</th><th>Type</th><th>Price</th><th>Area</th><th>Bedrooms</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="mt-1 text-xs muted">— = không quan trọng</p>`;
+    <p class="small muted mt">— = doesn't matter</p>`;
 }
 
 function pairsText(s) {
-  if (!s.pairs.length) return 'không cần';
+  if (!s.pairs.length) return 'not needed';
   return s.pairs.map(([a, b], i) => `${esc(a)} ↔ ${esc(b)} (${levelWord(levelOf(s, i))})`).join('; ');
 }
 
 async function showSummary() {
   const s = state();
-  const lines = [`<li><i class="fa-solid fa-ranking-star"></i>Ưu tiên: <strong>${PRIORITY[s.priority].label}</strong> (${PRIORITY[s.priority].note})</li>`];
+  const lines = [`<li><i class="fa-solid fa-ranking-star"></i><span>Priority: <strong>${PRIORITY[s.priority].label}</strong> (${PRIORITY[s.priority].note})</span></li>`];
   if (s.count > 1) {
-    lines.unshift(`<li><i class="fa-solid fa-link"></i>Ở gần nhau: ${pairsText(s)}</li>`);
-    lines.unshift(`<li><i class="fa-solid fa-wallet"></i>Tổng ngân sách: <strong>${s.budget != null ? `${num(s.budget)} tỷ` : 'không giới hạn'}</strong></li>`);
+    lines.unshift(`<li><i class="fa-solid fa-link"></i><span>Live close together: ${pairsText(s)}</span></li>`);
+    lines.unshift(`<li><i class="fa-solid fa-wallet"></i><span>Total budget: <strong>${s.budget != null ? `${num(s.budget)} bn VND` : 'no limit'}</strong></span></li>`);
   }
-  await say(`<p>Em tóm tắt lại yêu cầu của anh/chị:</p><ul class="summary-list">${lines.join('')}</ul>${reqTable(s.people)}`);
+  await say(`<p>Here is a summary of your requirements:</p><ul class="summary-list">${lines.join('')}</ul>${reqTable(s.people)}`);
   setReplies({
     mode: 'single',
     options: [
-      { label: 'Tìm gợi ý', icon: 'fa-magnifying-glass', handler: 'solve', primary: true },
-      { label: 'Đổi ưu tiên', handler: 'changePriority' },
-      ...(s.count > 1 ? [{ label: 'Đổi ngân sách', handler: 'changeBudget' }] : []),
-      { label: 'Làm lại từ đầu', handler: 'restart' },
+      { label: 'Find homes', icon: 'fa-magnifying-glass', handler: 'solve', primary: true },
+      { label: 'Change priority', handler: 'changePriority' },
+      ...(s.count > 1 ? [{ label: 'Change budget', handler: 'changeBudget' }] : []),
+      { label: 'Start over', handler: 'restart' },
     ],
   });
 }
 
 // ---------------------------------------------------------------------------
-// GỌI BỘ GIẢI (web/server.py -> Module 1–5)
+// CALLING THE SOLVER (web/server.py -> Modules 1–5)
 // ---------------------------------------------------------------------------
 function requestBody(s) {
   const pairsAt = level => s.pairs.filter((p, i) => levelOf(s, i) === level).map(p => [...p]);
@@ -500,17 +495,17 @@ async function runSolve() {
   } catch (e) {
     busy = false;
     hideTyping();
-    pushMessage('bot', `<p>Không gọi được bộ giải: ${esc(e.message)}.</p>
-      <p class="muted">Kiểm tra lại cửa sổ đang chạy <code>python3 web/server.py</code>.</p>`);
+    pushMessage('bot', `<p>Could not reach the server: ${esc(e.message)}.</p>
+      <p class="muted">Check that <code>python3 web/server.py</code> is still running.</p>`);
     return setReplies({ mode: 'single', options: [
-      { label: 'Thử lại', handler: 'solve', primary: true }, { label: 'Tư vấn lại từ đầu', handler: 'restart' }] });
+      { label: 'Try again', handler: 'solve', primary: true }, { label: 'Start over', handler: 'restart' }] });
   }
   busy = false;
   hideTyping();
 
   s.last = r;
   s.afterResult = true;
-  session().title = `${s.people.map(p => p.name).join(', ')}` + (r.status === 'solved' ? '' : ' · chưa có');
+  session().title = `${s.people.map(p => p.name).join(', ')}` + (r.status === 'solved' ? '' : ' · no result');
   renderHistory();
 
   if (r.status === 'solved') {
@@ -523,37 +518,43 @@ async function runSolve() {
 }
 
 function homeCard(h) {
-  const where = [h.street ? `phố ${esc(h.street)}` : '', esc(h.district)].filter(Boolean).join(', ');
-  const beds = h.bedrooms != null ? `${h.bedrooms} PN` : 'PN: không ghi';
-  return `<div class="apt-card">
+  homeCache[h.id] = h;
+  const where = [h.street ? `${esc(h.street)} St.` : '', esc(h.district)].filter(Boolean).join(', ');
+  const beds = h.bedrooms != null ? plural(h.bedrooms, 'bedroom') : 'Bedrooms: not listed';
+  return `<div class="apt-card" data-home="${h.id}">
       <div class="apt-head">${personTag(h.person)}<span class="apt-id">#${h.id}</span></div>
-      <div class="apt-price">${num(h.price)} <span>tỷ</span></div>
+      <div class="apt-price">${num(h.price)} <span>bn VND</span></div>
       <div class="apt-meta">
         <span><i class="fa-solid fa-location-dot"></i>${where}</span>
-        <span><i class="fa-solid fa-ruler-combined"></i>${num(h.area, 1)} m² · ${num(h.price * 1000 / h.area, 0)} tr/m²</span>
-        <span><i class="fa-solid fa-bed"></i>${beds}${h.bathrooms ? ` · ${esc(h.bathrooms)} WC` : ''}</span>
-        <span><i class="fa-regular fa-building"></i>${esc(TYPE_SHORT[h.type] || h.type)}${h.project ? ` · ${esc(h.project)}` : ''}</span>
+        <span><i class="fa-solid fa-ruler-combined"></i>${num(h.area, 1)} m² · ${num(pricePerM2(h), 0)} M VND/m²</span>
+        <span><i class="fa-solid fa-bed"></i>${beds}${h.bathrooms ? ` · ${esc(plural(h.bathrooms, 'bathroom'))}` : ''}</span>
+        <span><i class="fa-regular fa-building"></i>${esc(typeName(h.type))}${h.project ? ` · ${esc(h.project)}` : ''}</span>
       </div>
       <p class="apt-title" title="${esc(h.title)}">“${esc(h.title)}”</p>
+      <button type="button" class="save-toggle" data-save="${h.id}" aria-pressed="false">
+        <i class="fa-regular fa-square"></i><i class="fa-solid fa-square-check"></i><span>Consider</span>
+      </button>
     </div>`;
 }
 
 function renderSuggestions(r, s) {
   const blocks = r.suggestions.map((sug, i) => {
     const total = s.count > 1
-      ? `Tổng <strong>${num(sug.total)} tỷ</strong>${r.budget != null ? ` / ${num(r.budget)} tỷ` : ''} · ${num(sug.area, 1)} m²`
-      : `${num(sug.total)} tỷ · ${num(sug.area, 1)} m²`;
+      ? `Total <strong>${num(sug.total)} bn VND</strong>${r.budget != null ? ` / ${num(r.budget)} bn` : ''} · ${num(sug.area, 1)} m²`
+      : `${num(sug.total)} bn VND · ${num(sug.area, 1)} m²`;
     return `<div class="sug-block">
-        <div class="sug-head"><span class="sug-rank">Gợi ý ${i + 1}</span><span class="sug-total">${total}</span></div>
+        <div class="sug-head"><span class="sug-rank">Suggestion ${i + 1}</span><span class="sug-total">${total}</span></div>
         <div class="apt-grid">${sug.homes.map(homeCard).join('')}</div>
       </div>`;
   }).join('');
-  const few = r.suggestions.length < 3 ? ` (chỉ có ${r.suggestions.length} phương án khác nhau thoả hết yêu cầu)` : '';
-  const again = s.exclude.length ? '<p class="text-xs muted">Các gợi ý này không dùng lại căn nào đã gợi ý trước đó.</p>' : '';
+  const n = r.suggestions.length;
+  const few = n < 3 ? ` (only ${n} different option${n > 1 ? 's' : ''} meet${n > 1 ? '' : 's'} every requirement)` : '';
+  const again = s.exclude.length ? '<p class="small muted">These suggestions do not reuse any home suggested before.</p>' : '';
   const early = r.search.stopped_early
-    ? `<p class="text-xs muted mt-2">Dữ liệu lớn nên mỗi lần tìm em dừng sau ${num(r.max_nodes, 0)} bước; đây là các phương án tốt nhất tìm được.</p>` : '';
-  return `<p>Em có <strong>${r.suggestions.length} gợi ý</strong> thoả tất cả yêu cầu, xếp theo
-      <strong>${PRIORITY[r.priority].label.toLowerCase()}</strong>${few}:</p>${again}${blocks}${early}`;
+    ? '<p class="small muted mt">The dataset is large, so the search stops early; these are the best options found.</p>' : '';
+  return `<p>I found <strong>${n} suggestion${n > 1 ? 's' : ''}</strong> that meet all your requirements, ranked by
+      <strong>${PRIORITY[r.priority].label.toLowerCase()}</strong>${few}.
+      Tick <strong>“Consider”</strong> to add a home to your shortlist.</p>${again}${blocks}${early}`;
 }
 
 function renderNoSolution(r, s) {
@@ -562,36 +563,35 @@ function renderNoSolution(r, s) {
   const emptyArc = people.filter(p => r.steps.unary[p] > 0 && r.steps.arc[p] === 0);
   let why;
   if (emptyUnary.length) {
-    why = `<p>Lý do: <strong>không có căn nào</strong> hợp với yêu cầu riêng của ${emptyUnary.map(esc).join(', ')}.
-      Anh/chị thử bỏ bớt hoặc nới lỏng một yêu cầu nhé.</p>`;
+    why = `<p>Reason: <strong>no home</strong> matches the requirements of ${emptyUnary.map(esc).join(', ')}.
+      Try removing or relaxing a requirement.</p>`;
   } else if (emptyArc.length) {
-    why = `<p>Lý do: mỗi người đều có căn hợp yêu cầu riêng, nhưng không có căn nào của ${emptyArc.map(esc).join(', ')}
-      nằm <strong>${[...new Set(s.pairs.map((p, i) => levelWord(levelOf(s, i))))].join(' / ')}</strong> với người cần ở gần.</p>`;
+    why = `<p>Reason: each person has matching homes, but none of the homes for ${emptyArc.map(esc).join(', ')}
+      is in the <strong>${[...new Set(s.pairs.map((p, i) => levelWord(levelOf(s, i))))].join(' / ')}</strong> as the person they need to live near.</p>`;
   } else if (r.status === 'limit') {
-    why = `<p>Dữ liệu lớn nên em dừng tìm sau ${num(r.max_nodes, 0)} bước mà chưa thấy phương án nào. Anh/chị thử nới lỏng yêu cầu nhé.</p>`;
+    why = '<p>The dataset is large and the search stopped before finding an option. Try relaxing your requirements.</p>';
   } else {
-    const rules = [s.pairs.length ? 'ở gần nhau' : '', r.budget != null ? `tổng ngân sách ${num(r.budget)} tỷ` : '',
-                   'không mua trùng căn'].filter(Boolean).join(', ');
+    const rules = [s.pairs.length ? 'living close together' : '', r.budget != null ? `a total budget of ${num(r.budget)} bn VND` : '',
+                   'no home bought twice'].filter(Boolean).join(', ');
     const few = people.filter(p => r.steps.final[p] <= 3);
-    why = `<p>Mỗi người đều có căn hợp yêu cầu riêng, nhưng <strong>không tổ hợp nào</strong> thoả cùng lúc: ${rules}
-      (xét ${num(r.max_candidates, 0)} căn tốt nhất mỗi người).</p>
-      ${few.length ? `<p class="text-xs muted">Chỉ còn rất ít căn cho ${few.map(p => `${esc(p)} (${r.steps.final[p]})`).join(', ')}.</p>` : ''}`;
+    why = `<p>Each person has matching homes, but <strong>no combination</strong> satisfies all of these at once: ${rules}.</p>
+      ${few.length ? `<p class="small muted">Very few homes left for ${few.map(p => `${esc(p)} (${r.steps.final[p]})`).join(', ')}.</p>` : ''}`;
   }
-  const again = s.exclude.length ? '<p class="text-xs muted">(Đang không dùng lại các căn đã gợi ý trước đó.)</p>' : '';
-  return `<p>Rất tiếc, với các yêu cầu hiện tại em <strong>chưa tìm được</strong> phương án nào.</p>${again}${why}`;
+  const again = s.exclude.length ? '<p class="small muted">(Homes suggested before are currently excluded.)</p>' : '';
+  return `<p>Sorry, I <strong>couldn't find</strong> any option with your current requirements.</p>${again}${why}`;
 }
 
 function followUps() {
   const s = state();
   setReplies({
-    mode: 'single', hint: 'Anh/chị muốn hỏi thêm gì?',
+    mode: 'single', hint: 'What would you like to do next?',
     options: [
-      { label: 'Vì sao chọn gợi ý 1?', handler: 'explainWhy', icon: 'fa-circle-question' },
-      { label: 'Thuật toán đã tìm như thế nào?', handler: 'explainHow', icon: 'fa-diagram-project' },
-      { label: 'Xem thêm gợi ý khác', handler: 'more', icon: 'fa-shuffle' },
-      { label: 'Đổi ưu tiên', handler: 'changePriority', icon: 'fa-ranking-star' },
-      ...(s.count > 1 ? [{ label: 'Đổi ngân sách', handler: 'changeBudget', icon: 'fa-wallet' }] : []),
-      { label: 'Tư vấn lại từ đầu', handler: 'restart', icon: 'fa-rotate-left' },
+      { label: 'Why suggestion 1?', handler: 'explainWhy', icon: 'fa-circle-question' },
+      { label: 'Show other suggestions', handler: 'more', icon: 'fa-shuffle' },
+      { label: 'Compare my shortlist', handler: 'showShortlist', icon: 'fa-table-list' },
+      { label: 'Change priority', handler: 'changePriority', icon: 'fa-ranking-star' },
+      ...(s.count > 1 ? [{ label: 'Change budget', handler: 'changeBudget', icon: 'fa-wallet' }] : []),
+      { label: 'Start over', handler: 'restart', icon: 'fa-rotate-left' },
     ],
   });
 }
@@ -599,13 +599,12 @@ function followUps() {
 function noSolutionFollowUps() {
   const s = state();
   const options = [];
-  if (s.exclude.length) options.push({ label: 'Quay lại các gợi ý đầu', handler: 'resetExclude', primary: true });
-  if (s.count > 1 && s.budget != null) options.push({ label: `Tăng ngân sách lên ${num(s.budget + 2)} tỷ`, handler: 'raiseBudget', icon: 'fa-wallet' });
-  if (s.pairs.some((p, i) => levelOf(s, i) === 'street')) options.push({ label: 'Đổi “cùng phố” thành “cùng quận”', handler: 'toDistrict', icon: 'fa-map' });
-  if (s.pairs.length) options.push({ label: 'Bỏ yêu cầu ở gần nhau', handler: 'dropPairs', icon: 'fa-link-slash' });
-  options.push({ label: 'Thuật toán đã tìm như thế nào?', handler: 'explainHow', icon: 'fa-diagram-project' });
-  options.push({ label: 'Tư vấn lại từ đầu', handler: 'restart', icon: 'fa-rotate-left' });
-  setReplies({ mode: 'single', hint: 'Anh/chị muốn thử cách nào?', options });
+  if (s.exclude.length) options.push({ label: 'Back to the first suggestions', handler: 'resetExclude', primary: true });
+  if (s.count > 1 && s.budget != null) options.push({ label: `Raise budget to ${num(s.budget + 2)} bn VND`, handler: 'raiseBudget', icon: 'fa-wallet' });
+  if (s.pairs.some((p, i) => levelOf(s, i) === 'street')) options.push({ label: 'Change “same street” to “same district”', handler: 'toDistrict', icon: 'fa-map' });
+  if (s.pairs.length) options.push({ label: 'Drop the “live close” requirement', handler: 'dropPairs', icon: 'fa-link-slash' });
+  options.push({ label: 'Start over', handler: 'restart', icon: 'fa-rotate-left' });
+  setReplies({ mode: 'single', hint: 'What would you like to try?', options });
 }
 
 function restoreFollowUps() {
@@ -613,10 +612,10 @@ function restoreFollowUps() {
 }
 
 // ---------------------------------------------------------------------------
-// GIẢI THÍCH
+// EXPLANATION
 // ---------------------------------------------------------------------------
 function check(ok, text) {
-  return `<li class="${ok ? 'ok' : 'bad'}"><i class="fa-solid ${ok ? 'fa-check' : 'fa-xmark'}"></i>${text}</li>`;
+  return `<li class="${ok ? 'ok' : 'bad'}"><i class="fa-solid ${ok ? 'fa-check' : 'fa-xmark'}"></i><span>${text}</span></li>`;
 }
 
 async function explainWhy() {
@@ -626,119 +625,133 @@ async function explainWhy() {
   const blocks = sug.homes.map(h => {
     const q = r.requirements[h.person];
     const items = [];
-    if (q.districts) items.push(check(q.districts.includes(h.district), `Ở ${esc(h.district)} (trong khu vực đã chọn)`));
-    if (q.types) items.push(check(q.types.includes(h.type), `Loại: ${esc(TYPE_SHORT[h.type])}`));
-    if (q.max_price != null) items.push(check(h.price <= q.max_price, `Giá ${num(h.price)} tỷ ≤ ${num(q.max_price)} tỷ`));
-    if (q.min_area != null) items.push(check(h.area >= q.min_area, `Diện tích ${num(h.area, 1)} m² ≥ ${num(q.min_area)} m²`));
-    if (q.min_bedrooms != null) items.push(check(h.bedrooms >= q.min_bedrooms, `${h.bedrooms} phòng ngủ ≥ ${q.min_bedrooms}`));
-    if (!items.length) items.push('<li class="muted"><i class="fa-solid fa-minus"></i>Không có yêu cầu riêng</li>');
+    if (q.districts) items.push(check(q.districts.includes(h.district), `In ${esc(h.district)} (a chosen district)`));
+    if (q.types) items.push(check(q.types.includes(h.type), `Type: ${esc(typeName(h.type))}`));
+    if (q.max_price != null) items.push(check(h.price <= q.max_price, `Price ${num(h.price)} bn ≤ ${num(q.max_price)} bn`));
+    if (q.min_area != null) items.push(check(h.area >= q.min_area, `Area ${num(h.area, 1)} m² ≥ ${num(q.min_area)} m²`));
+    if (q.min_bedrooms != null) items.push(check(h.bedrooms >= q.min_bedrooms, `${h.bedrooms} bedrooms ≥ ${q.min_bedrooms}`));
+    if (!items.length) items.push('<li class="muted"><i class="fa-solid fa-minus"></i><span>No specific requirements</span></li>');
     return `<div class="why-block">${personTag(h.person)}<ul class="check-list">${items.join('')}</ul></div>`;
   }).join('');
   const near = [
     ...r.same_district_pairs.map(([x, y]) => check(byPerson[x].district === byPerson[y].district,
-      `${esc(x)} và ${esc(y)} cùng ở ${esc(byPerson[x].district)}`)),
+      `${esc(x)} and ${esc(y)} are both in ${esc(byPerson[x].district)}`)),
     ...r.same_street_pairs.map(([x, y]) => check(byPerson[x].street === byPerson[y].street,
-      `${esc(x)} và ${esc(y)} cùng ở phố ${esc(byPerson[x].street)}`)),
+      `${esc(x)} and ${esc(y)} are both on ${esc(byPerson[x].street)} St.`)),
   ].join('');
   const ids = sug.homes.map(h => h.id);
-  const global = [check(new Set(ids).size === ids.length, 'Không mua trùng căn (AllDiff)')];
-  if (r.budget != null) global.unshift(check(sug.total <= r.budget, `Tổng ${num(sug.total)} tỷ ≤ ngân sách ${num(r.budget)} tỷ`));
+  const together = [check(new Set(ids).size === ids.length, 'Every person gets a different home')];
+  if (r.budget != null) together.unshift(check(sug.total <= r.budget, `Total ${num(sug.total)} bn ≤ budget ${num(r.budget)} bn`));
   const p = PRIORITY[r.priority];
   await say(`
-    <p><strong>1. Ràng buộc đơn</strong> — yêu cầu riêng của từng căn (Module 2):</p>
+    <p><strong>1. Each person's requirements</strong>:</p>
     <div class="why-grid">${blocks}</div>
-    ${near ? `<p class="mt-3"><strong>2. Ràng buộc nhị phân</strong> — những người cần ở gần nhau:</p><ul class="check-list">${near}</ul>` : ''}
-    ${sug.homes.length > 1 ? `<p class="mt-3"><strong>${near ? 3 : 2}. Ràng buộc toàn cục</strong>:</p><ul class="check-list">${global.join('')}</ul>` : ''}
-    <p class="mt-3"><strong>Vì sao đứng đầu?</strong> Trong các phương án hợp lệ, đây là phương án có
-      <strong>${p.note}</strong> mà thuật toán branch and bound tìm được (Module 5).</p>`);
+    ${near ? `<p class="mt"><strong>2. Living close together</strong>:</p><ul class="check-list">${near}</ul>` : ''}
+    ${sug.homes.length > 1 ? `<p class="mt"><strong>${near ? 3 : 2}. All homes together</strong>:</p><ul class="check-list">${together.join('')}</ul>` : ''}
+    <p class="mt"><strong>Why is it first?</strong> Among all valid options, this one has the
+      <strong>${p.note}</strong>.</p>`);
   followUps();
 }
 
-async function explainHow() {
-  const s = state();
-  const r = s.last;
-  busy = true;
-  renderReplies();
-  showTyping();
-  let c;
-  try {
-    c = await callApi('/api/compare', requestBody(s));
-  } catch (e) {
-    busy = false;
-    hideTyping();
-    pushMessage('bot', `<p>Không gọi được bộ giải: ${esc(e.message)}.</p>`);
-    return restoreFollowUps();
+// ===========================================================================
+// SHORTLIST ("Consider" checkbox on each suggested home)
+// ===========================================================================
+function loadShortlist() {
+  try { return JSON.parse(localStorage.getItem(SHORTLIST_KEY)) || []; } catch (e) { return []; }
+}
+function saveShortlist() {
+  try { localStorage.setItem(SHORTLIST_KEY, JSON.stringify(shortlist)); } catch (e) {}
+}
+const isSaved = id => shortlist.some(h => h.id === id);
+
+function toggleSave(id) {
+  if (isSaved(id)) {
+    shortlist = shortlist.filter(h => h.id !== id);
+  } else if (homeCache[id]) {
+    shortlist.unshift({ ...homeCache[id] });
+  } else {
+    return;
   }
-  busy = false;
-  hideTyping();
-
-  const people = Object.keys(r.steps.unary);
-  const stepRow = (label, sizes) => `<tr><td>${label}</td>${people.map(p => `<td>${num(sizes[p], 0)}</td>`).join('')}</tr>`;
-  const stepTable = `<div class="table-wrap"><table class="req-table">
-      <thead><tr><th>Bước</th>${people.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead>
-      <tbody>
-        ${stepRow(`Toàn bộ dữ liệu`, Object.fromEntries(people.map(p => [p, META.houses])))}
-        ${stepRow('① Lọc yêu cầu riêng', r.steps.unary)}
-        ${stepRow('② Arc consistency', r.steps.arc)}
-        ${stepRow(`③ Giữ ${num(r.max_candidates, 0)} căn tốt nhất`, r.steps.final)}
-      </tbody></table></div>`;
-  const product = people.reduce((a, p) => a * r.steps.final[p], 1);
-
-  const notes = [
-    'Thử lần lượt mọi căn cho từng người, sai thì quay lui.',
-    'Gán xong một căn thì xoá ngay các căn không còn hợp lệ của những người chưa gán.',
-    'Chọn người “khó” nhất (ít căn hợp lệ nhất) để gán trước.',
-    'Với mỗi người, thử trước căn “chừa đường” nhiều nhất cho người khác.',
-  ];
-  const maxNodes = Math.max(...c.runs.map(x => x.nodes), 1);
-  const rows = c.runs.map((x, i) => {
-    const w = Math.max(2, (Math.log10(x.nodes + 1) / Math.log10(maxNodes + 1)) * 100);
-    const nodes = x.status === 'limit' ? `> ${num(c.node_limit, 0)}` : num(x.nodes, 0);
-    return `<div class="run-row">
-      <div class="run-name">${esc(x.name)}<span>${notes[i]}</span></div>
-      <div class="run-bar"><div style="width:${w}%"></div></div>
-      <div class="run-stats"><strong>${nodes}</strong> node · ${num(x.backtracks, 0)} quay lui · ${num(x.pruned, 0)} cắt tỉa · ${num(x.ms, 1)} ms</div>
-    </div>`;
-  }).join('');
-
-  await say(`
-    <p><strong>Bước 1 — Thu nhỏ miền giá trị</strong> trước khi tìm (số căn còn lại cho mỗi người):</p>
-    ${stepTable}
-    <p class="mt-1.5 text-xs muted">① Module 2 · ② Module 4: bỏ căn không có “hàng xóm” cùng phố/quận · ③ Module 3: xếp theo chi phí</p>
-    ${people.length > 1 ? `<p class="mt-2">Còn lại khoảng <strong>${product.toLocaleString('vi-VN')}</strong> tổ hợp — vẫn quá nhiều để thử từng cái.</p>` : ''}
-    <p class="mt-3"><strong>Bước 2 — Tìm lời giải hợp lệ đầu tiên</strong>, 4 lần với mức “thông minh” tăng dần (thanh dài = nhiều node, thang log):</p>
-    <div class="run-list">${rows}</div>
-    <p class="mt-3"><strong>Bước 3 — Branch and bound</strong> (Module 5): không dừng ở lời giải đầu tiên mà tìm phương án
-      có <strong>${PRIORITY[r.priority].note}</strong>, cắt bỏ nhánh nào chắc chắn không tốt hơn. Lấy xong một gợi ý thì
-      bỏ các căn của nó ra rồi tìm tiếp, để các gợi ý khác nhau. Tổng cộng: <strong>${num(r.search.nodes, 0)}</strong> node,
-      ${num(r.search.ms, 0)} ms.</p>
-    <p class="mt-2 text-xs muted">Thời gian (ms) thay đổi theo máy; số node, quay lui, cắt tỉa thì luôn giống nhau.</p>`);
-  restoreFollowUps();
+  saveShortlist();
+  renderShortlist();
+  syncSaveMarks();
 }
 
-const ABOUT_CSP = `
-  <p><strong>CSP</strong> (Constraint Satisfaction Problem — bài toán thoả mãn ràng buộc) gồm 3 phần:</p>
-  <ul class="summary-list">
-    <li><i class="fa-solid fa-users"></i><span><strong>Biến (X)</strong>: mỗi căn cần mua — ví dụ căn cho Bố mẹ, căn cho Ông bà.</span></li>
-    <li><i class="fa-solid fa-building"></i><span><strong>Miền giá trị (D)</strong>: các căn nhà có thể chọn cho biến đó.</span></li>
-    <li><i class="fa-solid fa-scale-balanced"></i><span><strong>Ràng buộc (C)</strong>: yêu cầu riêng (đơn), ở gần nhau (nhị phân), tổng ngân sách và không trùng căn (toàn cục).</span></li>
-  </ul>
-  <p>Thêm một <strong>hàm chi phí</strong> theo ưu tiên của khách, để xếp hạng các lời giải hợp lệ và đưa ra vài gợi ý tốt nhất.</p>
-  <p>Nhóm em chia bộ giải thành 5 module: phát biểu bài toán, kiểm tra ràng buộc, heuristic,
-    suy diễn (Forward Checking, Arc Consistency), và bộ giải (backtracking, branch and bound).</p>`;
+// Tick / untick the "Consider" boxes in the chat to match the shortlist
+function syncSaveMarks() {
+  chatBox().querySelectorAll('[data-save]').forEach(btn => {
+    const on = isSaved(Number(btn.dataset.save));
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.querySelector('span').textContent = on ? 'Considering' : 'Consider';
+    btn.closest('.apt-card')?.classList.toggle('is-saved', on);
+  });
+}
 
-function aboutData() {
-  const top = META.districts.slice(0, 5).map(([d, n]) => `${esc(d)} (${num(n, 0)})`).join(', ');
-  return `
-    <p>Dữ liệu gồm <strong>${num(META.houses, 0)}</strong> tin rao bán nhà ở Hà Nội (tháng 6–12/2025), do nhóm
-      tổng hợp và làm sạch từ bộ dữ liệu <em>Vietnam Real Estates</em> trên Kaggle (giấy phép CC BY-NC-SA 4.0).</p>
-    <p>Nhiều tin nhất: ${top}.</p>
-    <p class="text-xs muted">Giá là giá chào bán trên tin đăng. Khoảng 30% tin không ghi số phòng ngủ và 27% không ghi phố:
-      nếu khách yêu cầu mục đó thì em bỏ qua các tin này cho an toàn.</p>`;
+function renderShortlist() {
+  document.getElementById('shortlist-count').textContent = shortlist.length;
+  const box = document.getElementById('shortlist-list');
+  if (!shortlist.length) {
+    box.innerHTML = '<p class="side-empty">No homes yet. Tick “Consider” on a suggested home to add it here.</p>';
+    return;
+  }
+  box.innerHTML = '';
+  shortlist.forEach(h => {
+    const item = document.createElement('div');
+    item.className = 'short-item';
+    item.innerHTML = `<div class="short-body">
+        <div class="short-price">${num(h.price)} bn VND <span class="apt-id">#${h.id}</span></div>
+        <div class="short-meta">${num(h.area, 1)} m² · ${esc(typeName(h.type))} · ${esc(h.district)}</div>
+        <div class="short-meta">For ${esc(h.person)}</div>
+      </div>
+      <button type="button" title="Remove from shortlist" aria-label="Remove from shortlist"><i class="fa-solid fa-xmark"></i></button>`;
+    item.querySelector('button').addEventListener('click', () => toggleSave(h.id));
+    box.appendChild(item);
+  });
+}
+
+function shortlistHtml() {
+  if (!shortlist.length) {
+    return '<p>Your shortlist is empty. Tick <strong>“Consider”</strong> on any suggested home to add it.</p>';
+  }
+  const rows = shortlist.map(h => `<tr>
+      <td>#${h.id}</td>
+      <td>${personTag(h.person)}</td>
+      <td><strong>${num(h.price)}</strong> bn</td>
+      <td>${num(h.area, 1)} m²</td>
+      <td>${num(pricePerM2(h), 0)} M</td>
+      <td>${h.bedrooms != null ? h.bedrooms : '—'}</td>
+      <td>${esc(typeName(h.type))}</td>
+      <td>${[h.street ? `${esc(h.street)} St.` : '', esc(h.district)].filter(Boolean).join(', ')}</td></tr>`).join('');
+  const cheapest = shortlist.reduce((a, b) => (b.price < a.price ? b : a));
+  const largest = shortlist.reduce((a, b) => (b.area > a.area ? b : a));
+  const value = shortlist.reduce((a, b) => (pricePerM2(b) < pricePerM2(a) ? b : a));
+  return `<p>You are considering <strong>${shortlist.length} home${shortlist.length > 1 ? 's' : ''}</strong>:</p>
+    <div class="table-wrap"><table class="req-table">
+      <thead><tr><th>Home</th><th>For</th><th>Price</th><th>Area</th><th>Per m²</th><th>Bedrooms</th><th>Type</th><th>Location</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    ${shortlist.length > 1 ? `<ul class="summary-list mt">
+      <li><i class="fa-solid fa-piggy-bank"></i><span>Cheapest: <strong>#${cheapest.id}</strong> (${num(cheapest.price)} bn VND)</span></li>
+      <li><i class="fa-solid fa-maximize"></i><span>Largest: <strong>#${largest.id}</strong> (${num(largest.area, 1)} m²)</span></li>
+      <li><i class="fa-solid fa-scale-balanced"></i><span>Best value: <strong>#${value.id}</strong> (${num(pricePerM2(value), 0)} M VND/m²)</span></li>
+    </ul>` : ''}
+    <p class="small muted">Prices are asking prices from the listings. Your shortlist is saved in this browser.</p>`;
+}
+
+// Show the shortlist in the chat without losing the current reply options
+async function showShortlist() {
+  if (busy || typing) return;
+  const keep = session().replies;
+  session().replies = null;
+  renderReplies();
+  userSays('Compare my shortlist');
+  await say(shortlistHtml());
+  session().replies = keep;
+  renderReplies();
 }
 
 // ---------------------------------------------------------------------------
-// XỬ LÝ CÂU TRẢ LỜI
+// HANDLING ANSWERS
 // ---------------------------------------------------------------------------
 function nextAfterPerson() {
   const s = state();
@@ -758,9 +771,9 @@ const HANDLERS = {
   },
   name(value) {
     const s = state();
-    let name = value || `Căn ${s.idx + 1}`;
+    let name = value || `Home ${s.idx + 1}`;
     const used = new Set(s.people.map(p => p.name));
-    for (let k = 2; used.has(name); k++) name = `${value || 'Căn'} ${k}`;
+    for (let k = 2; used.has(name); k++) name = `${value || 'Home'} ${k}`;
     s.people.push({ name, req: emptyReq() });
     s.field = 0;
     if (s.idx > 0) askSameAsBefore(); else askField();
@@ -809,7 +822,7 @@ const HANDLERS = {
   changePriority() { state().afterResult = true; askPriority(); },
   restart() { startConversation(); },
   explainWhy,
-  explainHow,
+  async showShortlist() { await say(shortlistHtml()); restoreFollowUps(); },
   more() {
     const s = state();
     s.last.suggestions.forEach(sug => sug.homes.forEach(h => s.exclude.push(h.id)));
@@ -822,13 +835,13 @@ const HANDLERS = {
 };
 
 // ===========================================================================
-// PHIÊN TRÒ CHUYỆN & LỊCH SỬ
+// SESSIONS & HISTORY
 // ===========================================================================
 function newSession() {
   const s = {
     id: 'session_' + Date.now(),
-    title: 'Tư vấn mới',
-    time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    title: 'New search',
+    time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
     messages: [], replies: null, state: newState(),
   };
   sessions.unshift(s);
@@ -841,7 +854,7 @@ function newSession() {
 
 function startConversation() {
   const c = session();
-  if (c && c.messages.length <= 2 && !c.state.count) {   // phiên đang trống thì dùng luôn
+  if (c && c.messages.length <= 2 && !c.state.count) {   // current session is still empty: reuse it
     c.messages = []; c.replies = null; c.state = newState();
     chatBox().innerHTML = '';
     renderReplies();
@@ -856,6 +869,7 @@ function openSession(id) {
   hideTyping();
   activeId = id;
   chatBox().innerHTML = session().messages.join('');
+  syncSaveMarks();
   renderReplies();
   renderHistory();
   scrollChatToBottom();
@@ -865,15 +879,15 @@ function renderHistory() {
   const box = document.getElementById('chat-history-list');
   const list = historyQuery ? sessions.filter(s => s.title.toLowerCase().includes(historyQuery)) : sessions;
   if (!list.length) {
-    box.innerHTML = `<div class="px-3 py-6"><p class="text-[11.5px] muted">${
-      historyQuery ? `Không có cuộc tư vấn nào khớp “${esc(historyQuery)}”.` : 'Chưa có cuộc tư vấn nào.'}</p></div>`;
+    box.innerHTML = `<p class="side-empty">${
+      historyQuery ? `No searches match “${esc(historyQuery)}”.` : 'No searches yet.'}</p>`;
     return;
   }
   box.innerHTML = '';
   list.forEach(s => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'side-chat history-item-appear' + (s.id === activeId ? ' is-active' : '');
+    b.className = 'side-chat' + (s.id === activeId ? ' is-active' : '');
     b.title = s.title;
     b.innerHTML = `<i class="fa-regular fa-message"></i><span>${esc(s.title)}</span><small>${esc(s.time)}</small>`;
     b.addEventListener('click', () => { openSession(s.id); closeSidebarOnMobile(); });
@@ -881,20 +895,8 @@ function renderHistory() {
   });
 }
 
-// Câu hỏi từ thanh bên: trả lời ngay trong cuộc trò chuyện, giữ nguyên khay câu trả lời
-async function sideQuestion(question, html) {
-  if (busy || typing) return;
-  const keep = session().replies;
-  session().replies = null;
-  renderReplies();
-  userSays(question);
-  await say(html);
-  session().replies = keep;
-  renderReplies();
-}
-
 // ===========================================================================
-// THANH BÊN (trên điện thoại là ngăn kéo trượt ra, có lớp nền mờ phía sau)
+// SIDEBAR (a slide-out drawer with a dim backdrop on phones)
 // ===========================================================================
 const isMobile = () => window.matchMedia('(max-width: 767px)').matches;
 
@@ -912,30 +914,26 @@ function initChrome() {
   document.getElementById('sidebar-backdrop').addEventListener('click', () => setSidebar(false));
   setSidebar(!isMobile());
 
-  const pill = document.getElementById('theme-toggle-btn');
-  const sync = () => pill.setAttribute('aria-checked', document.documentElement.classList.contains('dark') ? 'true' : 'false');
-  sync();
-  pill.addEventListener('click', () => {
-    const dark = document.documentElement.classList.toggle('dark');
-    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
-    sync();
-  });
-  document.getElementById('side-theme-toggle').addEventListener('click', () => pill.click());
-
   document.getElementById('history-search').addEventListener('input', e => {
     historyQuery = e.target.value.trim().toLowerCase();
     renderHistory();
   });
   document.getElementById('reply-input-form').addEventListener('submit', submitTyped);
 
+  // "Consider" checkboxes on home cards (cards are re-drawn from saved HTML, so listen on the chat box)
+  chatBox().addEventListener('click', e => {
+    const btn = e.target.closest('[data-save]');
+    if (btn) toggleSave(Number(btn.dataset.save));
+  });
+
   document.querySelectorAll('[data-action]').forEach(el => el.addEventListener('click', () => {
     if (busy || typing || !META) return;
     closeSidebarOnMobile();
     const a = el.dataset.action;
     if (a === 'new') startConversation();
-    if (a === 'about-csp') sideQuestion('Bài toán CSP là gì?', ABOUT_CSP);
-    if (a === 'about-data') sideQuestion('Dữ liệu lấy từ đâu?', aboutData());
+    if (a === 'shortlist') showShortlist();
   }));
+  renderShortlist();
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -945,7 +943,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const res = await fetch('/api/meta');
     META = await res.json();
   } catch (e) {
-    pushMessage('bot', `<p>Không kết nối được máy chủ. Hãy chạy <code>python3 web/server.py</code> rồi tải lại trang.</p>`);
+    pushMessage('bot', '<p>Could not connect to the server. Run <code>python3 web/server.py</code> and reload the page.</p>');
     return;
   }
   greet();

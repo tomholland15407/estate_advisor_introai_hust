@@ -66,7 +66,7 @@ python3 web/server.py                         # chat interface at http://127.0.0
 ```
 
 The example family is defined in `csp_advisor/viethung_problem.py`. The web page needs internet access to load its
-fonts and Tailwind CSS.
+fonts and icons.
 
 ## Results (example family)
 
