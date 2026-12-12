@@ -1,17 +1,3 @@
-"""
-MODULE 5 — BACKTRACKING SOLVER & MAIN PROGRAM (Lê Minh Hiển)
-
-Run:   python3 csp_advisor/minhhien_solver.py          (default budget from Module 1)
-       python3 csp_advisor/minhhien_solver.py 8.6      (another total budget, billion VND)
-
-Backtracking search = depth-first search (DFS) that assigns one more variable per level.
-If a variable has no valid value left -> go back (backtrack) to the previous variable.
-
-Two kinds of search:
-  - backtrack()        : stops at the FIRST VALID solution (used to compare the heuristics).
-  - branch_and_bound() : finds the solution with the LOWEST TOTAL COST (used for the suggestions).
-"""
-
 import sys
 import time
 
@@ -23,7 +9,6 @@ from tuanhung_inference import forward_check, restore, arc_consistency
 
 
 def prepare_domains(csp):
-    """Shrink the domains BEFORE the search."""
     apply_node_consistency(csp)
     arc_consistency(csp)
     keep_best_candidates(csp)
@@ -31,7 +16,6 @@ def prepare_domains(csp):
 
 
 def backtracking_search(csp, use_mrv=True, use_lcv=True, use_fc=True):
-    """Wrapper: set up the counters, then call the recursive function."""
     stats = {"nodes": 0, "backtracks": 0, "pruned": 0}
     options = {"mrv": use_mrv, "lcv": use_lcv, "fc": use_fc}
     result = backtrack({}, csp, options, stats)
@@ -71,7 +55,6 @@ def backtrack(assignment, csp, options, stats):
 MAX_NODES = 5000
 
 def lower_bound(csp, assignment, skip=None):
-    """Lower bound: each unassigned variable costs AT LEAST its cheapest home still in the domain."""
     return sum(min(map(csp.cost, csp.domains[v]))
                for v in csp.variables if v not in assignment and v != skip)
 
@@ -112,10 +95,6 @@ def branch_and_bound(csp, stats, max_nodes=MAX_NODES):
 
 
 def suggest(csp, how_many=3, stats=None):
-    """
-    Give several DIFFERENT suggestions: find the best solution, remove its homes from every
-    domain, then find the next best solution, and so on.
-    """
     stats = stats if stats is not None else {"nodes": 0, "backtracks": 0, "pruned": 0}
     suggestions = []
     for _ in range(how_many):

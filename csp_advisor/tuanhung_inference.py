@@ -1,27 +1,7 @@
-"""
-MODULE 4 — DOMAIN PRUNING & INFERENCE (Nguyễn Tuấn Hùng)
-
-Forward Checking (FC): right after assigning var = value, look "ahead" at the unassigned
-variables and REMOVE from their domains the values that are no longer valid.
-  - If a domain becomes empty -> certainly a dead end -> backtrack AT ONCE,
-    without going deeper (saves many nodes).
-  - Every removed value is RECORDED so it can be put back when backtracking (restore).
-
-Arc Consistency (AC-3 idea): done ONCE BEFORE the search, for the "same street/same district" constraints.
-  Home x of person A is kept only if person B (who must live close to A) still has at least ONE
-  home on the same street/in the same district as x. Repeated until nothing more is removed.
-"""
-
 from anhkiet_constraints import is_consistent
 
 
 def forward_check(csp, assignment, var):
-    """
-    Called AFTER assignment[var] has been set.
-    Returns (removed, ok):
-      removed : list of (variable, value) that were removed — to restore later
-      ok      : False if some variable's domain became empty (dead end)
-    """
     removed = []
     for other in csp.variables:
         if other in assignment:
@@ -36,7 +16,6 @@ def forward_check(csp, assignment, var):
 
 
 def restore(csp, removed):
-    """Put back the values removed by forward_check (used when backtracking)."""
     touched = set()
     for var, house_id in removed:
         csp.domains[var].append(house_id)
@@ -46,7 +25,6 @@ def restore(csp, removed):
 
 
 def place(csp, house_id, level):
-    """Location of a home: (district, street) for "same street", only the district for "same district"."""
     house = csp.houses[house_id]
     if level == "district":
         return house["district"]
@@ -56,7 +34,6 @@ def place(csp, house_id, level):
 
 
 def arc_consistency(csp):
-    """Remove homes that have no partner on the same street/in the same district in the other person's domain."""
     arcs = []
     for a, b in csp.same_street_pairs:
         arcs += [(a, b, "street"), (b, a, "street")]

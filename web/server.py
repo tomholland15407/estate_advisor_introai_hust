@@ -1,18 +1,3 @@
-"""
-WEB INTERFACE (a rule-based question-and-answer chatbot) for the group's CSP solver.
-
-Run:   python3 web/server.py        (opens http://127.0.0.1:8000 in the browser)
-       python3 web/server.py 8080   (use another port if 8000 is busy)
-
-This file contains NO search algorithm. It only:
-  1. receives the customer's request from the browser (as JSON),
-  2. builds the problem with Module 1 and shrinks the domains (Modules 2, 3, 4, as in prepare_domains),
-  3. calls the Module 5 solver (branch and bound for suggestions, backtracking to compare heuristics),
-  4. sends the results and the counters (nodes, backtracks, pruned values) back to the page.
-Python standard library only — nothing to install.
-The page itself (web/static) is in English and was built with AI help.
-"""
-
 import csv
 import json
 import sys
@@ -50,7 +35,6 @@ DISTRICTS = Counter(h["district"] for h in HOUSES.values())
 
 
 def load_details():
-    """Fields used for DISPLAY only (listing title, ward, bathrooms) — the CSP does not use them."""
     with open(DATA_FILE, encoding="utf-8") as f:
         return {i: {"title": r["title"], "ward": r["ward"], "bathrooms": r["bathrooms"]}
                 for i, r in enumerate(csv.DictReader(f))}
@@ -64,7 +48,6 @@ class NodeLimitReached(Exception):
 
 
 class LimitedStats(dict):
-    """Like the counters dict of Module 5, but stops the search when nodes exceed NODE_LIMIT."""
     def __setitem__(self, key, value):
         if key == "nodes" and value > NODE_LIMIT:
             raise NodeLimitReached
@@ -172,7 +155,6 @@ def solve(body):
 
 
 def compare(body):
-    """Run the 4 backtracking settings (stop at the first solution), as in the table of minhhien_solver.py."""
     request = parse_request(body)
     runs = []
     for name, options in CONFIGS:

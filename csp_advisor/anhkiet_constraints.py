@@ -1,19 +1,4 @@
-"""
-MODULE 2 — CONSTRAINT CHECKER (Nguyễn Đăng Anh Kiệt)
-
-The problem has 3 kinds of constraints:
-  1. Unary  : involve 1 variable.      E.g. the home of "Bố mẹ" must have >= 3 bedrooms.
-  2. Binary : involve 2 variables.     E.g. "Bố mẹ" and "Ông bà" must be on the same street.
-  3. Global : involve many variables.  E.g. the total price of all homes <= the family budget;
-                                            no two people may buy the same home (AllDiff).
-
-A requirement the customer left as None = "not important" -> SKIPPED, not checked.
-A listing with missing data (e.g. no bedroom count) for a requirement the customer DID give
--> rejected, because we cannot be sure it satisfies the requirement.
-"""
-
 def satisfies_unary(csp, var, house_id):
-    """Does home house_id meet the own requirements of person var?"""
     house = csp.houses[house_id]
     req = csp.requirements[var]
     if req.get("max_price") is not None and house["price"] > req["max_price"]:
@@ -31,16 +16,11 @@ def satisfies_unary(csp, var, house_id):
 
 
 def apply_node_consistency(csp):
-    """
-    Node consistency: remove from each domain every value that breaks a unary constraint.
-    Done ONCE BEFORE the search -> much smaller domains -> faster search.
-    """
     for var in csp.variables:
         csp.domains[var] = [h for h in csp.domains[var] if satisfies_unary(csp, var, h)]
 
 
 def satisfies_binary(csp, var_a, house_a, var_b, house_b):
-    """Are the two choices (var_a = house_a) and (var_b = house_b) compatible?"""
     if house_a == house_b:
         return False
     a, b = csp.houses[house_a], csp.houses[house_b]
@@ -54,12 +34,10 @@ def satisfies_binary(csp, var_a, house_a, var_b, house_b):
 
 
 def is_pair(var_a, var_b, pairs):
-    """Is (var_a, var_b) in the list of pairs (in either order)?"""
     return (var_a, var_b) in pairs or (var_b, var_a) in pairs
 
 
 def within_total_budget(csp, assignment, var, house_id):
-    """Is the total price of the chosen homes (including the new one) <= the family budget?"""
     if csp.total_budget is None:
         return True
     total = csp.houses[house_id]["price"]
@@ -70,10 +48,6 @@ def within_total_budget(csp, assignment, var, house_id):
 
 
 def is_consistent(csp, assignment, var, house_id):
-    """
-    Is var = house_id consistent with the variables ALREADY ASSIGNED in assignment?
-    assignment is a dict, e.g. {"Bố mẹ": 12, "Con trai": 305}
-    """
     if not satisfies_unary(csp, var, house_id):
         return False
     for other_var, other_house in assignment.items():

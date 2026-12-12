@@ -1,25 +1,3 @@
-"""
-MODULE 1 — PROBLEM MODEL (Nguyễn Việt Hưng)
-
-Problem: a customer wants to buy ONE OR MORE homes in Hanoi, one for each person (or purpose).
-Each home has its own requirements (price, area, bedrooms, home type, district); a requirement
-the customer does NOT care about is None. There may be shared requirements between homes:
-some people want to live on the SAME STREET or in the SAME DISTRICT, the total price must fit
-the budget, and no home may be bought twice.
-
-The system does not return "one single answer": it returns A FEW of the best suggestions so
-the customer can choose.
-
-The problem is written as a CSP (Constraint Satisfaction Problem) with three parts:
-    X (Variables)   : one variable per home to buy       -> e.g. "Bố mẹ", "Ông bà", "Con gái"
-    D (Domains)     : the values of each variable         -> ids of the homes in the dataset
-    C (Constraints) : the rules (see Module 2)
-plus a COST FUNCTION to rank valid solutions: the lower the cost, the better.
-
-Person names are kept in Vietnamese (Bố mẹ = Parents, Ông bà = Grandparents,
-Con gái = Daughter, Con trai = Son) so that they match the web interface.
-"""
-
 import csv
 import random
 from pathlib import Path
@@ -46,7 +24,6 @@ PRIORITY = "tiết kiệm"
 
 
 def load_houses(path=None):
-    """Read the CSV file and return {id: home}. Each home is a dict."""
     path = path or DATA_FILE
     if not Path(path).exists():
         print(f"[!] {path} not found, using synthetic data.")
@@ -69,7 +46,6 @@ def load_houses(path=None):
 
 
 def make_synthetic_houses(n=300, seed=42):
-    """Generate fake data so the code still runs when the CSV file is missing."""
     rng = random.Random(seed)
     streets = ["Minh Khai", "Lò Đúc", "Bạch Mai", "Thanh Nhàn", "Kim Ngưu"]
     houses = {}
@@ -103,7 +79,6 @@ class CSP:
             self.neighbors[b].add(a)
 
     def cost(self, house_id):
-        """Cost of one home for the customer's priority. Best solution = lowest TOTAL cost."""
         house = self.houses[house_id]
         if self.priority == "rộng":
             return -house["area"]
@@ -113,6 +88,5 @@ class CSP:
 
 
 def build_csp(total_budget=TOTAL_BUDGET, priority=PRIORITY):
-    """Build the example problem above (full domains, not filtered yet)."""
     return CSP(load_houses(), REQUIREMENTS, SAME_STREET_PAIRS, SAME_DISTRICT_PAIRS,
                total_budget, priority)

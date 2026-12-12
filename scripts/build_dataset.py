@@ -1,10 +1,3 @@
-"""Build data/listings.csv from the team's cleaned Hanoi listings.
-
-Input:  hanoi_properties_final.csv (≈90 MB, the first cleaning step; not included because of its size).
-        Default location: data/raw/hanoi_properties_final.csv (git-ignored), or pass a path:
-            python3 scripts/build_dataset.py path/to/hanoi_properties_final.csv
-Output: data/listings.csv — only the columns the CSP and the web page use.
-"""
 import csv
 import re
 import sys
@@ -26,7 +19,6 @@ LAND_TITLE = re.compile(r"\s*(cần\s+)?bán\s+(gấp\s+)?(lô\s+)?đất", re.I
 
 
 def count(s):
-    """'3' -> 3, '' -> '' (unknown stays empty), '3.0' -> 3"""
     return int(float(s)) if s.strip() else ""
 
 
