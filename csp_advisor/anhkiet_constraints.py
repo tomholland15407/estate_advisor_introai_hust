@@ -35,3 +35,24 @@ def satisfies_binary(csp, var_a, house_a, var_b, house_b):
 
 def is_pair(var_a, var_b, pairs):
     return (var_a, var_b) in pairs or (var_b, var_a) in pairs
+
+
+def within_total_budget(csp, assignment, var, house_id):
+    if csp.total_budget is None:
+        return True
+    total = csp.houses[house_id]["price"]
+    for other_var, other_house in assignment.items():
+        if other_var != var:
+            total += csp.houses[other_house]["price"]
+    return total <= csp.total_budget
+
+
+def is_consistent(csp, assignment, var, house_id):
+    if not satisfies_unary(csp, var, house_id):
+        return False
+    for other_var, other_house in assignment.items():
+        if other_var == var:
+            continue
+        if not satisfies_binary(csp, var, house_id, other_var, other_house):
+            return False
+    return within_total_budget(csp, assignment, var, house_id)
