@@ -18,3 +18,20 @@ def satisfies_unary(csp, var, house_id):
 def apply_node_consistency(csp):
     for var in csp.variables:
         csp.domains[var] = [h for h in csp.domains[var] if satisfies_unary(csp, var, h)]
+
+
+def satisfies_binary(csp, var_a, house_a, var_b, house_b):
+    if house_a == house_b:
+        return False
+    a, b = csp.houses[house_a], csp.houses[house_b]
+    if is_pair(var_a, var_b, csp.same_district_pairs):
+        if a["district"] != b["district"]:
+            return False
+    if is_pair(var_a, var_b, csp.same_street_pairs):
+        if not a["street"] or a["street"] != b["street"] or a["district"] != b["district"]:
+            return False
+    return True
+
+
+def is_pair(var_a, var_b, pairs):
+    return (var_a, var_b) in pairs or (var_b, var_a) in pairs
