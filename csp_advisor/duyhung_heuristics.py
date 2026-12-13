@@ -1,0 +1,46 @@
+from anhkiet_constraints import satisfies_binary
+
+MAX_CANDIDATES = 150
+
+
+def keep_best_candidates(csp, n=MAX_CANDIDATES):
+    for var in csp.variables:
+        best = sorted(csp.domains[var], key=csp.cost)[:n]
+        csp.domains[var] = sorted(best)
+
+
+def select_unassigned_variable(csp, assignment, use_mrv=True):
+    unassigned = [v for v in csp.variables if v not in assignment]
+
+    if not use_mrv:
+        return unassigned[0]
+
+    def degree(var):
+        return sum(1 for n in csp.neighbors[var] if n not in assignment)
+
+    return min(unassigned, key=lambda v: (len(csp.domains[v]), -degree(v)))
+
+
+def order_domain_values(csp, var, assignment, use_lcv=True):
+    if not use_lcv:
+        return list(csp.domains[var])
+
+    assigned_cost = sum(csp.houses[h]["price"] for h in assignment.values())
+    others = [v for v in csp.variables if v not in assignment and v != var]
+    budget = csp.total_budget if csp.total_budget is not None else float("inf")
+
+    def ruled_out(house_id):
+        remaining = budget - assigned_cost - csp.houses[house_id]["price"]
+        count = 0
+        for other in others:
+            for h in csp.domains[other]:
+                if (not satisfies_binary(csp, var, house_id, other, h)
+                        or csp.houses[h]["price"] > remaining):
+                    count += 1
+        return count
+
+    return sorted(csp.domains[var], key=lambda h: (ruled_out(h), csp.houses[h]["price"]))
+
+
+def order_by_cost(csp, var):
+    return sorted(csp.domains[var], key=csp.cost)
